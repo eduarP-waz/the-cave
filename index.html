@@ -144,7 +144,7 @@ a{color:#8bd3ff}
   <div id="infoJug"></div>
   <div id="botonesHud">
     <button id="bMochila" title="Tecla I">Mochila (I)</button>
-    <button id="bRecetas" title="Tecla R">Recetas (R)</button>
+    <button id="bRecetas" title="Tecla R">Crear (R)</button>
     <button id="bPausa" title="Tecla Esc">Menú (Esc)</button>
   </div>
   <div id="aviso"></div>
@@ -179,7 +179,8 @@ a{color:#8bd3ff}
 </div>
 
 <div id="panelRecetas" class="panel oculto">
-  <h2>Libro de recetas</h2>
+  <h2 id="tituloRecetas">Creación básica</h2>
+  <div id="notaRecetas" class="etq"></div>
   <div id="listaRecetas"></div>
   <div class="fila" style="margin-top:10px"><button id="btnCerrarRecetas">Cerrar</button></div>
 </div>
@@ -202,7 +203,7 @@ a{color:#8bd3ff}
     <button id="btnInicio">Volver al punto de inicio</button>
     <button id="btnSalir">Salir al menú principal</button>
     <button id="btnOlvidar" style="font-size:13px;padding:6px 10px">Salir y olvidar este mundo en este equipo</button>
-    <div class="etq">Controles: A/D mover · W o Espacio saltar · S agacharse · clic usar · E interactuar / ayudar · 1-6 o rueda: objeto · Q tirar · I mochila · R recetas · Enter chat</div>
+    <div class="etq">Controles: A/D mover · W o Espacio saltar · S agacharse · clic usar · E interactuar / ayudar · 1-6 o rueda: objeto · Q tirar · I mochila · R crear · Enter chat</div>
   </div>
 </div>
 <img id="cursorMano" class="oculto" alt="">
@@ -220,15 +221,15 @@ const CFG_KEY = '';
 // ---- Constantes del mundo ----
 const NHOT = 6, NINV = 16, NCOFRE = 20;   // barra rápida, total de huecos (6 + 10 de mochila), huecos de cofre
 const SLOTS_ARM = ['casco','pechera','pantalones','botas'];
-const ANCHO = 240, ALTO = 132, GRAV = 45, ALCANCE = 5.5, AMBIENTE = 215, RADIO_ANT = 8;
+const ANCHO = 480, ALTO = 264, GRAV = 45, ALCANCE = 5.5, AMBIENTE = 215, RADIO_ANT = 8;
 
-const B = {AIRE:0,CESPED:1,TIERRA:2,PIEDRA:3,TRONCO:4,HOJAS:5,COBRE:6,HIERRO:7,ORO:8,DIAMANTE:9,BASE:10,ANTORCHA:11,PUERTA:12,PUERTA_A:13,CAMA:14,COFRE:15,MADERA:16,BROTE:17,ESCALERA:18};
+const B = {AIRE:0,CESPED:1,TIERRA:2,PIEDRA:3,TRONCO:4,HOJAS:5,COBRE:6,HIERRO:7,ORO:8,DIAMANTE:9,BASE:10,ANTORCHA:11,PUERTA:12,PUERTA_A:13,CAMA:14,COFRE:15,MADERA:16,BROTE:17,ESCALERA:18,CRISTAL:19,VIDRIO:20,POLVOMOH:21,HONGO:22,MESA:23};
 const I = {TIERRA:2,PIEDRA:3,MADERA:4,COBRE:6,HIERRO:7,ORO:8,DIAMANTE:9,ANTORCHA:11,PUERTA:12,CAMA:14,COFRE:15,
-           PICO:20,ESPADA:21,ARCO:22,FLECHA:23,LANA:24,CARNE:25,PICO_D:26,ESPADA_D:27,TRONCO:28,BROTE:29,ESCALERA:30,BOTAS:52};
+           PICO:20,ESPADA:21,ARCO:22,FLECHA:23,LANA:24,CARNE:25,PICO_D:26,ESPADA_D:27,TRONCO:28,BROTE:29,ESCALERA:30,CRISTAL:31,POLVOMOH:32,VIDRIO:33,MESA:34,DINAMITA:35,BOTAS:52};
 
 const SOL = new Uint8Array(32);
 const DEFB = {};
-function defB(id, n, d, s, suelta, pm){ DEFB[id] = {n, d, s, suelta: suelta||0, pm: pm||0}; SOL[id] = s ? 1 : 0; }
+function defB(id, n, d, s, suelta, pm, cant){ DEFB[id] = {n, d, s, suelta: suelta||0, pm: pm||0, cant: cant||1}; SOL[id] = s ? 1 : 0; }
 defB(B.CESPED,  'Césped', 1, true, I.TIERRA);
 defB(B.TIERRA,  'Tierra', 1.2, true, I.TIERRA);
 defB(B.PIEDRA,  'Piedra', 4, true, I.PIEDRA);
@@ -247,6 +248,14 @@ defB(B.PUERTA,  'Puerta', 2, true, I.PUERTA);
 defB(B.PUERTA_A,'Puerta', 2, false, I.PUERTA);
 defB(B.CAMA,    'Cama', 1, false, I.CAMA);
 defB(B.COFRE,   'Cofre', 2, true, I.COFRE);
+defB(B.CRISTAL, 'Cristal', 6, true, I.CRISTAL, 2);
+defB(B.VIDRIO,  'Vidrio', 0.6, true, I.VIDRIO);
+defB(B.POLVOMOH,'Polvomoh', 4, true, I.POLVOMOH, 2, 2);
+defB(B.HONGO,   'Hongo luminoso', 0.1, false, 0);
+defB(B.MESA,    'Mesa de creación', 1.5, false, I.MESA);
+
+// Bloques que emiten luz de color: r = radio, v = intensidad, t = tono (1 violeta, 2 azul, 3 turquesa)
+const EMISOR = {[B.CRISTAL]:{r:4,v:140,t:1}, [B.HONGO]:{r:5,v:170,t:2}, [B.POLVOMOH]:{r:3,v:120,t:3}};
 
 const ITEMS = {
   [I.TIERRA]:{n:'Tierra', bloque:B.TIERRA},
@@ -260,6 +269,10 @@ const ITEMS = {
   [I.PUERTA]:{n:'Puerta', bloque:B.PUERTA},
   [I.CAMA]:{n:'Cama', bloque:B.CAMA},
   [I.COFRE]:{n:'Cofre', bloque:B.COFRE},
+  [I.CRISTAL]:{n:'Cristal'}, [I.POLVOMOH]:{n:'Polvomoh'},
+  [I.VIDRIO]:{n:'Vidrio', bloque:B.VIDRIO},
+  [I.MESA]:{n:'Mesa de creación', bloque:B.MESA},
+  [I.DINAMITA]:{n:'Dinamita', lanzable:true},
   [I.PICO]:{n:'Pico', unico:true, pot:4, dan:2},
   [I.ESPADA]:{n:'Espada', unico:true, dan:6},
   [I.ARCO]:{n:'Arco', unico:true},
@@ -273,7 +286,8 @@ function maxPila(id){ return (ITEMS[id] && ITEMS[id].unico) ? 1 : 99; }
 
 // Recetas: cada una indica el objeto resultante, la cantidad y los materiales.
 const RECETAS = [
-  {id:I.MADERA,    n:4, mat:[[I.TRONCO,1]], sec:'Materiales'},
+  {id:I.MADERA,    n:4, mat:[[I.TRONCO,1]], sec:'Materiales', libre:true},
+  {id:I.MESA,      n:1, mat:[[I.MADERA,4]], sec:'Mesa de creación', libre:true},
   {id:I.PICO,      n:1, mat:[[I.MADERA,6],[I.PIEDRA,4]], sec:'Herramientas y objetos'},
   {id:I.ANTORCHA,  n:4, mat:[[I.MADERA,2],[I.COBRE,1]]},
   {id:I.PUERTA,    n:1, mat:[[I.MADERA,6]]},
@@ -284,7 +298,9 @@ const RECETAS = [
   {id:I.ARCO,      n:1, mat:[[I.MADERA,5],[I.LANA,2]]},
   {id:I.FLECHA,    n:6, mat:[[I.MADERA,1],[I.PIEDRA,1]]},
   {id:I.PICO_D,    n:1, mat:[[I.MADERA,3],[I.HIERRO,2],[I.DIAMANTE,3]]},
-  {id:I.ESPADA_D,  n:1, mat:[[I.MADERA,2],[I.ORO,2],[I.DIAMANTE,3]]}
+  {id:I.ESPADA_D,  n:1, mat:[[I.MADERA,2],[I.ORO,2],[I.DIAMANTE,3]]},
+  {id:I.VIDRIO,    n:2, mat:[[I.CRISTAL,1]], sec:'Cristales y dinamita'},
+  {id:I.DINAMITA,  n:2, mat:[[I.POLVOMOH,3],[I.MADERA,1]]}
 ];
 
 // Armaduras: casco, pechera y pantalones de madera, cobre, hierro y diamante
@@ -341,7 +357,11 @@ const APA_DEF = {nombre:'Explorador', cab:'#f1c27d', tor:'#3b82c4', bra:'#f1c27d
 function cargarApariencia(){ try{ const a=JSON.parse(localStorage.getItem('cave_apariencia')||'null'); return Object.assign({},APA_DEF,a||{}); }catch(e){ return Object.assign({},APA_DEF); } }
 function cargarMascara(){ try{ return localStorage.getItem('cave_mascara')||''; }catch(e){ return ''; } }
 /* ===================== MUNDO: generación, luz, colisiones ===================== */
-let T = null, SUELO = null, SKY = null, LUZT = null;
+let T = null, SUELO = null, SKY = null, LUZT = null, LUZE = null, LUZE_T = null;
+let BIOL = null, BIOR = null, BIOIZQ = 1, BIODER = 2;   // límites de los biomas por fila y tipo de cada lado
+const TINTES = [null,[200,110,255],[70,150,255],[70,225,255]];
+// Bioma en una celda: 0 bosque (centro), 1 cristales, 2 hongos azules
+function biomaEn(x,y){ if(!BIOL||y<0||y>=ALTO) return 0; return x<BIOL[y]?BIOIZQ:(x>BIOR[y]?BIODER:0); }
 const ANT = new Set();         // posiciones (índices) de antorchas
 const brotes = new Map();      // brotes de árbol plantados: índice -> {t: segundos}
 let cargandoMundo = false;
@@ -351,6 +371,13 @@ function get(x, y){ if(x<0||x>=ANCHO||y<0||y>=ALTO) return B.BASE; return T[y*AN
 function generarMundo(sem){
   const t = new Uint8Array(ANCHO*ALTO), suelo = new Int16Array(ANCHO), techo = new Int16Array(ANCHO);
   const rnd = mulberry32(sem ^ 0x5bd1e995);
+  // Biomas: el bosque queda en el centro; a un lado cristales y al otro hongos (lo decide la semilla)
+  BIOL = new Int16Array(ALTO); BIOR = new Int16Array(ALTO);
+  BIOIZQ = hash2(1,2,sem)<0.5 ? 1 : 2; BIODER = 3-BIOIZQ;
+  for(let y=0;y<ALTO;y++){
+    BIOL[y] = Math.round(ANCHO*0.30 + (ruido2(y/16,4.4,sem)-0.5)*44);
+    BIOR[y] = Math.round(ANCHO*0.70 + (ruido2(y/16,8.8,sem)-0.5)*44);
+  }
   for(let x=0;x<ANCHO;x++){
     suelo[x] = Math.round(30 + ruido2(x/22,3.3,sem)*8 + ruido2(x/7,9.1,sem)*3 - 5.5);
     techo[x] = Math.round(5 + ruido2(x/12,7.7,sem)*4);
@@ -375,7 +402,7 @@ function generarMundo(sem){
     if(n>0.64) t[y*ANCHO+x] = B.AIRE;
   }
   // Túneles largos
-  for(let k=0;k<20;k++){
+  for(let k=0;k<80;k++){
     let x=8+rnd()*(ANCHO-16), y=suelo[Math.floor(x)]+14+rnd()*(ALTO-suelo[Math.floor(x)]-30), ang=rnd()*6.28;
     const rad=1.4+rnd()*1.1, len=70+Math.floor(rnd()*60);
     for(let i=0;i<len;i++){
@@ -385,9 +412,9 @@ function generarMundo(sem){
     }
   }
   // Pozos desde la superficie
-  for(let s=0;s<7;s++){
+  for(let s=0;s<14;s++){
     let x=14+rnd()*(ANCHO-28), y=suelo[Math.floor(x)];
-    for(let k=0;k<48;k++){ x+=(rnd()-0.5)*1.5; y+=1; excavar(x,y,1.3); }
+    for(let k=0;k<64;k++){ x+=(rnd()-0.5)*1.5; y+=1; excavar(x,y,1.3); }
   }
   // Minerales por profundidad
   const mena=(id,ymin,ymax,n,rmax)=>{
@@ -400,10 +427,33 @@ function generarMundo(sem){
       }
     }
   };
-  mena(B.COBRE,   36, 72, 110, 2.6);
-  mena(B.HIERRO,  58,100,  80, 2.4);
-  mena(B.ORO,     86,122,  50, 2.2);
-  mena(B.DIAMANTE,108,127, 34, 1.8);
+  mena(B.COBRE,    40,130, 300, 2.6);
+  mena(B.HIERRO,   90,190, 300, 2.4);
+  mena(B.ORO,     160,245, 200, 2.2);
+  mena(B.DIAMANTE,205,259, 140, 1.8);
+  // Cavernas grandes dentro de los biomas de cristales y de hongos
+  for(let k=0;k<60;k++){
+    const cx=8+rnd()*(ANCHO-16), cy=50+rnd()*(ALTO-80), rad=3.5+rnd()*4.5, ox=(rnd()-0.5)*rad*1.6, oy=(rnd()-0.5)*rad*0.8;
+    if(!biomaEn(Math.round(cx),Math.round(cy))||cy<suelo[Math.round(cx)]+16) continue;
+    excavar(cx,cy,rad); excavar(cx+ox,cy+oy,rad*0.7);
+  }
+  // Cristales (violeta) y polvomoh con hongos (azul) crecen en las paredes de las cuevas de cada bioma
+  for(let pasada=0;pasada<2;pasada++) for(let x=2;x<ANCHO-2;x++) for(let y=suelo[x]+10;y<ALTO-4;y++){
+    const bio=biomaEn(x,y); if(!bio) continue;
+    const i=y*ANCHO+x; if(t[i]!==B.AIRE) continue;
+    const abajo=SOL[t[i+ANCHO]], arriba=SOL[t[i-ANCHO]], izq=SOL[t[i-1]], der=SOL[t[i+1]];
+    if(!(abajo||arriba||izq||der)) continue;
+    if(bio===1){
+      const vec=t[i-1]===B.CRISTAL||t[i+1]===B.CRISTAL||t[i-ANCHO]===B.CRISTAL||t[i+ANCHO]===B.CRISTAL;
+      if(hash2(x,y,sem+71+pasada)<(pasada===0?0.11:(vec?0.38:0))) t[i]=B.CRISTAL;
+    } else if(pasada===0){
+      if(abajo&&hash2(x,y,sem+81)<0.2) t[i]=B.HONGO;
+      else if(hash2(x,y,sem+82)<0.07) t[i]=B.POLVOMOH;
+    } else {
+      const vec=t[i-1]===B.POLVOMOH||t[i+1]===B.POLVOMOH||t[i-ANCHO]===B.POLVOMOH||t[i+ANCHO]===B.POLVOMOH;
+      if(vec&&hash2(x,y,sem+83)<0.4) t[i]=B.POLVOMOH;
+    }
+  }
   // Límites del mundo
   for(let y=0;y<ALTO;y++){ for(const x of [0,1,ANCHO-2,ANCHO-1]) t[y*ANCHO+x]=B.BASE; }
   for(let x=0;x<ANCHO;x++) for(let y=ALTO-3;y<ALTO;y++) t[y*ANCHO+x]=B.BASE;
@@ -429,12 +479,12 @@ function generarMundo(sem){
 function iniciarMundo(sem){
   const g = generarMundo(sem);
   T = g.t; SUELO = g.suelo;
-  SKY = new Int16Array(ANCHO); LUZT = new Uint8Array(ANCHO*ALTO);
+  SKY = new Int16Array(ANCHO); LUZT = new Uint8Array(ANCHO*ALTO); LUZE = new Uint8Array(ANCHO*ALTO); LUZE_T = new Uint8Array(ANCHO*ALTO);
   ANT.clear();
   recalcularTodo();
 }
 function recalcSky(x){
-  for(let y=0;y<ALTO;y++){ const id=T[y*ANCHO+x]; if(SOL[id] && id!==B.BASE){ SKY[x]=y; return; } }
+  for(let y=0;y<ALTO;y++){ const id=T[y*ANCHO+x]; if(SOL[id] && id!==B.BASE && id!==B.VIDRIO){ SKY[x]=y; return; } }
   SKY[x]=ALTO;
 }
 function luzAntorcha(x,y){
@@ -446,7 +496,28 @@ function luzAntorcha(x,y){
       if(v>LUZT[k]) LUZT[k]=v;
     } }
 }
-function recalcularLuces(){ LUZT.fill(0); for(const k of ANT) luzAntorcha(k%ANCHO,(k/ANCHO)|0); }
+function luzEmisor(x,y,e){
+  const R=e.r;
+  for(let j=-R;j<=R;j++){ const yy=y+j; if(yy<0||yy>=ALTO) continue;
+    for(let i=-R;i<=R;i++){ const xx=x+i; if(xx<0||xx>=ANCHO) continue;
+      const d=Math.hypot(i,j); if(d>R) continue;
+      const v=e.v*Math.pow(1-d/R,1.25), k=yy*ANCHO+xx;
+      if(v>LUZE[k]){ LUZE[k]=v; LUZE_T[k]=e.t; }
+    } }
+}
+function recalcularLuces(){
+  LUZT.fill(0); LUZE.fill(0); LUZE_T.fill(0);
+  for(const k of ANT) luzAntorcha(k%ANCHO,(k/ANCHO)|0);
+  for(let i=0;i<T.length;i++){ const e=EMISOR[T[i]]; if(e) luzEmisor(i%ANCHO,(i/ANCHO)|0,e); }
+}
+// Recalcula solo la zona cercana a un foco de luz que desaparece
+function recalcularRegion(cx,cy){
+  const R=RADIO_ANT, ya=Math.max(0,cy-R), yb=Math.min(ALTO-1,cy+R), xa=Math.max(0,cx-R), xb=Math.min(ANCHO-1,cx+R);
+  for(let j=ya;j<=yb;j++) for(let i=xa;i<=xb;i++){ const k=j*ANCHO+i; LUZT[k]=0; LUZE[k]=0; LUZE_T[k]=0; }
+  for(let j=Math.max(0,cy-2*R);j<=Math.min(ALTO-1,cy+2*R);j++) for(let i=Math.max(0,cx-2*R);i<=Math.min(ANCHO-1,cx+2*R);i++){
+    const b=T[j*ANCHO+i]; if(b===B.ANTORCHA) luzAntorcha(i,j); else { const e=EMISOR[b]; if(e) luzEmisor(i,j,e); }
+  }
+}
 function recalcularTodo(){
   ANT.clear(); brotes.clear();
   for(let i=0;i<T.length;i++){ if(T[i]===B.ANTORCHA) ANT.add(i); else if(T[i]===B.BROTE) brotes.set(i,{t:0}); }
@@ -454,9 +525,10 @@ function recalcularTodo(){
   recalcularLuces();
 }
 // Nivel de luz (0-255) de un bloque, sin contar el brillo de los jugadores
-function nivelLuz(x,y){
+function nivelLuz(x,y,sinE){
   if(x<0||x>=ANCHO||y<0||y>=ALTO) return 0;
   let v=LUZT[y*ANCHO+x];
+  if(!sinE&&LUZE[y*ANCHO+x]>v) v=LUZE[y*ANCHO+x];
   if(y<SKY[x] && v<AMBIENTE) v=AMBIENTE;
   return v;
 }
@@ -470,9 +542,11 @@ function aplicarBloque(x,y,b){
   if(cargandoMundo) return ant;
   if(ant===B.BROTE) brotes.delete(i);
   if(b===B.BROTE) brotes.set(i,{t:0});
-  if(ant===B.ANTORCHA){ ANT.delete(i); recalcularLuces(); }
-  if(b===B.ANTORCHA){ ANT.add(i); luzAntorcha(x,y); }
-  if(SOL[ant]!==SOL[b] || ant===B.BASE || b===B.BASE) recalcSky(x);
+  if(ant===B.ANTORCHA) ANT.delete(i);
+  if(b===B.ANTORCHA) ANT.add(i);
+  if(ant===B.ANTORCHA||EMISOR[ant]) recalcularRegion(x,y);
+  if(b===B.ANTORCHA) luzAntorcha(x,y); else if(EMISOR[b]) luzEmisor(x,y,EMISOR[b]);
+  if(SOL[ant]!==SOL[b] || ant===B.BASE || b===B.BASE || ant===B.VIDRIO || b===B.VIDRIO) recalcSky(x);
   return ant;
 }
 
@@ -682,6 +756,7 @@ MANEJADORES.mobs = p=>{ if(!esAutoridad&&p) recibirCriaturas(p); };
 MANEJADORES.golpe = p=>{ if(esAutoridad&&p) golpearCriatura(p.id,p.dan,p.kx); };
 MANEJADORES.dano = p=>{ if(p&&p.a===miId) recibirDanio(p.dan,p.kx,p.ky,!!p.f); };
 MANEJADORES.flecha = p=>{ if(p) flechasJ.push({x:p.x,y:p.y,vx:p.vx,vy:p.vy,t:0,propia:false}); };
+MANEJADORES.dinamita = p=>{ if(p) dinamitas.push({x:p.x,y:p.y,vx:p.vx,vy:p.vy,t:0,remoto:true}); };
 MANEJADORES.estallido = p=>{ if(p) ejecutarEstallido(p.x,p.y,p.r,esAutoridad); };
 MANEJADORES.levantar = p=>{ if(p&&p.a===miId&&yo.estado==='caido') levantarse(20); };
 MANEJADORES.chat = p=>{ if(p){ const r=remotos.get(p.i); const nom=r?r.nombre:'Jugador'; if(r){ r.chat=p.t; r.chatT=6; } añadirChat(nom,p.t); } };
@@ -702,7 +777,7 @@ function equiparDesdeSlot(i){
 const cofres = new Map();
 const suelos = new Map();        // objetos soltados en el suelo
 const criaturas = new Map();
-let proyM = [], flechasJ = [], particulas = [];
+let proyM = [], flechasJ = [], particulas = [], dinamitas = [];
 const cam = {x:0,y:0}, raton = {sx:0,sy:0,izq:false,pend:0,modo:null}, cruz = {x:0,y:0};
 const teclas = {};
 let uiAbierta = null;            // 'mochila' | 'recetas' | 'cofre' | 'pausa'
@@ -732,7 +807,14 @@ function quitarItem(id,n){
 }
 function quitarDeSlot(i,n){ const s=inv[i]; if(!s) return; s.n-=n; if(s.n<=0) inv[i]=null; invCambiado(); }
 function puedeCrear(r){ return r.mat.every(([id,q])=>contar(id)>=q); }
+// ¿Hay una mesa de creación a menos de 6 bloques?
+function mesaCerca(){
+  const px=Math.floor(yo.x), py=Math.floor(yo.y-1);
+  for(let j=py-4;j<=py+4;j++) for(let i=px-6;i<=px+6;i++) if(get(i,j)===B.MESA) return true;
+  return false;
+}
 function crearReceta(r){
+  if(!r.libre&&!mesaCerca()){ aviso('Necesitas una mesa de creación cerca'); return; }
   if(!puedeCrear(r)) return;
   for(const [id,q] of r.mat) quitarItem(id,q);
   const resto=agregarItem(r.id,r.n);
@@ -799,9 +881,9 @@ function colocar(bl,tx,ty){
     const base=get(tx,ty+1);
     if(base!==B.TIERRA&&base!==B.CESPED){ aviso('El brote necesita tierra o césped debajo'); return false; }
     cambiarBloque(tx,ty,B.BROTE);
-  } else if(bl===B.CAMA){
-    if(!SOL[get(tx,ty+1)]){ aviso('La cama necesita suelo firme'); return false; }
-    cambiarBloque(tx,ty,B.CAMA);
+  } else if(bl===B.CAMA||bl===B.MESA){
+    if(!SOL[get(tx,ty+1)]){ aviso((bl===B.MESA?'La mesa':'La cama')+' necesita suelo firme'); return false; }
+    cambiarBloque(tx,ty,bl);
   } else {
     if(!vecino){ aviso('Coloca junto a otro bloque'); return false; }
     if(SOL[bl]&&ocupado(tx,ty,tx+1,ty+1)) return false;
@@ -821,7 +903,7 @@ function romperBloque(x,y){
   }
   cambiarBloque(x,y,B.AIRE);
   if(esPuerta(b)){ const q=parejaPuerta(x,y); if(q) cambiarBloque(q[0],q[1],B.AIRE); }
-  if(d.suelta){ const resto=agregarItem(d.suelta,1); if(resto>0) soltarItem(d.suelta,resto,x+.5,y+.5,0,-3); }
+  if(d.suelta){ const resto=agregarItem(d.suelta,d.cant||1); if(resto>0) soltarItem(d.suelta,resto,x+.5,y+.5,0,-3); }
   if(b===B.HOJAS&&Math.random()<0.4){ const resto=agregarItem(I.BROTE,1); if(resto>0) soltarItem(I.BROTE,resto,x+.5,y+.5,0,-3); }
   chispas(x+.5,y+.5,(COLB[b]||'#888'),8);
 }
@@ -919,6 +1001,22 @@ function criaturaObjetivo(it){
   }
   return mejor;
 }
+function lanzarDinamita(){
+  const x=yo.x, y=yo.y-1.3, vx=Math.cos(yo.aim)*14+yo.vx*0.4, vy=Math.sin(yo.aim)*14-2;
+  dinamitas.push({x,y,vx,vy,t:0,remoto:false});
+  emitir('dinamita',{x:r2(x),y:r2(y),vx:r2(vx),vy:r2(vy)});
+}
+function actualizarDinamitas(dt){
+  for(let i=dinamitas.length-1;i>=0;i--){
+    const d=dinamitas[i]; d.t+=dt; d.vy=Math.min(40,d.vy+GRAV*dt);
+    const r=mover(d,dt,0.4,0.4);
+    if(r.suelo) d.vx*=Math.max(0,1-8*dt);
+    if(d.t>=2.2){
+      dinamitas.splice(i,1);
+      if(!d.remoto){ emitir('estallido',{x:r2(d.x),y:r2(d.y-0.2),r:4}); ejecutarEstallido(d.x,d.y-0.2,4,true); }
+    }
+  }
+}
 function lanzarFlecha(){
   const x=yo.x, y=yo.y-1.3, vx=Math.cos(yo.aim)*24, vy=Math.sin(yo.aim)*24;
   flechasJ.push({x,y,vx,vy,t:0,propia:true});
@@ -955,6 +1053,11 @@ function accionPrincipal(dt){
   if(it&&it.cura){
     minando=null;
     if(p.cd<=0&&p.hp<100){ p.hp=Math.min(100,p.hp+it.cura); quitarDeSlot(sel,1); p.cd=0.6; aviso('+'+it.cura+' de salud'); }
+    return;
+  }
+  if(it&&it.lanzable){
+    minando=null;
+    if(p.cd<=0){ lanzarDinamita(); quitarDeSlot(sel,1); p.cd=0.7; p.swing=0.25; }
     return;
   }
   if(id===I.ARCO){
@@ -1213,7 +1316,7 @@ function actualizarCriaturas(dt){
         const x=Math.floor(j.x+(Math.random()<.5?-1:1)*(14+Math.random()*12)); if(x<3||x>ANCHO-4) continue;
         let y0=Math.floor(j.y)-10;
         for(let y=Math.max(4,y0);y<Math.min(ALTO-5,y0+24);y++){
-          if(get(x,y)===B.AIRE&&get(x,y-1)===B.AIRE&&get(x,y-2)===B.AIRE&&SOL[get(x,y+1)]&&nivelLuz(x,y-1)<50){
+          if(get(x,y)===B.AIRE&&get(x,y-1)===B.AIRE&&get(x,y-2)===B.AIRE&&SOL[get(x,y+1)]&&nivelLuz(x,y-1,true)<50){
             const q=Math.random(), tipo=q<0.5?'errante':(q<0.78?'arquero':'bicho');
             crearCriatura(tipo,x+0.5,y+1); intento=99; break;
           }
@@ -1296,7 +1399,8 @@ const lienzo = document.getElementById('lienzo');
 const ctx = lienzo.getContext('2d');
 const COLB = {[B.CESPED]:'#4aa35a',[B.TIERRA]:'#7a5233',[B.PIEDRA]:'#80858d',[B.TRONCO]:'#8a5a2b',[B.HOJAS]:'#2f8f46',[B.COBRE]:'#d9783b',
   [B.HIERRO]:'#d8c7b8',[B.ORO]:'#ffd23f',[B.DIAMANTE]:'#5fe8ff',[B.BASE]:'#2a2d36',[B.ANTORCHA]:'#ffb347',[B.PUERTA]:'#9b6a38',
-  [B.PUERTA_A]:'#9b6a38',[B.CAMA]:'#c0392b',[B.COFRE]:'#a06a2a',[B.MADERA]:'#b98a4a',[B.BROTE]:'#4fc15f',[B.ESCALERA]:'#a9773f'};
+  [B.PUERTA_A]:'#9b6a38',[B.CAMA]:'#c0392b',[B.COFRE]:'#a06a2a',[B.MADERA]:'#b98a4a',[B.BROTE]:'#4fc15f',[B.ESCALERA]:'#a9773f',
+  [B.CRISTAL]:'#c77dff',[B.VIDRIO]:'#cdeaff',[B.POLVOMOH]:'#4fe3ff',[B.HONGO]:'#3aa6ff',[B.MESA]:'#b98a4a'};
 
 function variar(hex,f){
   const n=parseInt(hex.slice(1),16); let r=(n>>16)&255, g=(n>>8)&255, b=n&255;
@@ -1327,14 +1431,21 @@ function crearTextura(id,ts){
     case B.MADERA: rell('#b98a4a',13,0.07); px(0,2,'#7c5a2c',8,1); px(0,5,'#7c5a2c',8,1); px(3,0,'#7c5a2c',1,2); px(6,3,'#7c5a2c',1,2); px(2,6,'#7c5a2c',1,2); break;
     case B.BROTE: px(3,4,'#3f8f3f',2,4); px(1,3,'#4fc15f',2,2); px(5,3,'#4fc15f',2,2); px(3,2,'#6fe07f',2,2); px(2,1,'#6fe07f',1,1); px(5,1,'#6fe07f',1,1); break;
     case B.ESCALERA: px(1,0,'#7c5128',1,8); px(6,0,'#7c5128',1,8); for(const j of [1,3,5,7]) px(1,j,'#b98a4a',6,1); break;
+    case B.CRISTAL: rell('#463a63',31,0.1); px(2,3,'#c77dff',1,3); px(3,1,'#ecc8ff',1,5); px(4,2,'#9f5cf0',1,4); px(6,4,'#d99bff',1,3); px(1,5,'#8a4be0',1,2); px(5,6,'#ecc8ff',1,1); break;
+    case B.VIDRIO: px(0,0,'rgba(190,230,255,0.16)',8,8); px(0,0,'#e6f6ff',8,1); px(0,7,'#e6f6ff',8,1); px(0,0,'#e6f6ff',1,8); px(7,0,'#e6f6ff',1,8); px(2,2,'rgba(255,255,255,0.7)',1,2); px(3,1,'rgba(255,255,255,0.7)',1,1); px(5,5,'rgba(255,255,255,0.5)',1,2); break;
+    case B.POLVOMOH: rell('#2c4a5c',33,0.1); for(let k=0;k<7;k++){ const i=Math.floor(hash2(k,1,34)*7), j=Math.floor(hash2(k,2,34)*7); px(i,j,k%2?'#6df0ff':'#bafcff',1,1); } break;
+    case B.HONGO: px(3,5,'#dfefff',2,3); px(2,3,'#2f8cff',4,1); px(1,4,'#3aa6ff',6,1); px(1,5,'#2278e0',6,1); px(3,3,'#9be3ff',1,1); px(5,4,'#9be3ff',1,1); break;
+    case B.MESA: px(0,3,'#b98a4a',8,2); px(0,3,'#d9aa63',8,1); px(1,5,'#7c5a2c',1,3); px(6,5,'#7c5a2c',1,3); px(2,5,'#5a3b1c',4,1); px(3,2,'#cfd4da',2,1); px(2,1,'#e0c060',1,1); break;
     case 100: rell('#1b2028',12,0.07); break;
+    case 101: rell('#241a36',14,0.07); break;
+    case 102: rell('#0f2540',15,0.07); break;
   }
   return c;
 }
 const atlas = {};
 function construirAtlas(){
   for(const k of Object.keys(COLB)) atlas[k]=crearTextura(+k,TS);
-  atlas[100]=crearTextura(100,TS);
+  atlas[100]=crearTextura(100,TS); atlas[101]=crearTextura(101,TS); atlas[102]=crearTextura(102,TS);
 }
 
 // ---------- Iconos de objetos ----------
@@ -1381,6 +1492,16 @@ function iconoMaterial(g,id,s){
     case I.FLECHA:
       linea(.15,.85,.8,.2,'#c9a36a',.07); g.fillStyle='#cfd4da'; g.beginPath(); g.moveTo(.92*s,.08*s); g.lineTo(.62*s,.2*s); g.lineTo(.8*s,.38*s); g.closePath(); g.fill();
       linea(.15,.85,.08,.7,'#e8e8e8',.06); linea(.15,.85,.3,.92,'#e8e8e8',.06); break;
+    case I.CRISTAL:
+      g.fillStyle='#a45cf0'; g.beginPath(); g.moveTo(s*.5,s*.06); g.lineTo(s*.8,s*.4); g.lineTo(s*.66,s*.92); g.lineTo(s*.34,s*.92); g.lineTo(s*.2,s*.4); g.closePath(); g.fill();
+      g.fillStyle='#e5beff'; g.beginPath(); g.moveTo(s*.5,s*.06); g.lineTo(s*.8,s*.4); g.lineTo(s*.5,s*.4); g.closePath(); g.fill();
+      g.fillStyle='#7a3fc4'; g.beginPath(); g.moveTo(s*.5,s*.4); g.lineTo(s*.66,s*.92); g.lineTo(s*.5,s*.92); g.closePath(); g.fill(); break;
+    case I.POLVOMOH:
+      g.fillStyle='#2fb8d6'; g.beginPath(); g.moveTo(s*.1,s*.85); g.quadraticCurveTo(s*.5,s*.1,s*.9,s*.85); g.closePath(); g.fill();
+      g.fillStyle='#7df3ff'; for(const [x,y] of [[.4,.6],[.58,.7],[.5,.45],[.3,.78],[.7,.8]]){ g.fillRect(x*s,y*s,s*.07,s*.07); } break;
+    case I.DINAMITA:
+      for(const [x,col] of [[.2,'#d93636'],[.42,'#c42d2d'],[.64,'#d93636']]){ g.fillStyle=col; g.fillRect(x*s,.3*s,.16*s,.55*s); g.fillStyle='#8a1f1f'; g.fillRect(x*s,.5*s,.16*s,.07*s); }
+      linea(.5,.3,.62,.12,'#d9c8a0',.04); g.fillStyle='#ffcc33'; g.beginPath(); g.arc(.62*s,.1*s,.05*s,0,6.283); g.fill(); break;
     case I.LANA:
       g.fillStyle='#f4f4f4'; for(const [x,y,r] of [[.35,.55,.22],[.62,.55,.22],[.5,.4,.22],[.5,.68,.2]]){ g.beginPath(); g.arc(x*s,y*s,r*s,0,6.283); g.fill(); } break;
     case I.CARNE:
@@ -1505,6 +1626,7 @@ function dibujarCriatura(g,c,sx,sy,esc,t){
 
 // ---------- Escena ----------
 const luzC = document.createElement('canvas'), luzG = luzC.getContext('2d');
+const luzE2 = document.createElement('canvas'), luzEG = luzE2.getContext('2d');
 let tReloj = 0, primeraCamara = true;
 
 function ajustarPantalla(){
@@ -1529,7 +1651,7 @@ function dibujar(dt){
   g.fillStyle=gr; g.fillRect(0,0,W,H);
   for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++){
     const b=T[y*ANCHO+x], px=x*TS-ox, py=y*TS-oy;
-    if(y>SUELO[x]&&(b===B.AIRE||!SOL[b]||b===B.PUERTA_A)) g.drawImage(atlas[100],px,py);
+    if(y>SUELO[x]&&(b===B.AIRE||!SOL[b]||b===B.PUERTA_A||b===B.VIDRIO)){ const bio=(y>SUELO[x]+9)?biomaEn(x,y):0; g.drawImage(atlas[bio===1?101:(bio===2?102:100)],px,py); }
     if(b!==B.AIRE){ const tx=atlas[b]; if(tx) g.drawImage(tx,px,py); }
   }
   if(minando){ const px=minando.x*TS-ox, py=minando.y*TS-oy, n=Math.floor(minando.p*7)+1;
@@ -1554,6 +1676,13 @@ function dibujar(dt){
   const dibFlecha=(q,col)=>{ const a=Math.atan2(q.vy,q.vx), px=sxm(q.x), py=sym(q.y); g.strokeStyle=col; g.beginPath(); g.moveTo(px-Math.cos(a)*TS*0.4,py-Math.sin(a)*TS*0.4); g.lineTo(px+Math.cos(a)*TS*0.2,py+Math.sin(a)*TS*0.2); g.stroke(); };
   for(const f of flechasJ) dibFlecha(f,'#e8d9a8');
   for(const q of proyM) dibFlecha(q,'#d0d0d0');
+  for(const d of dinamitas){
+    const parp=d.t>1&&Math.sin(d.t*(10+d.t*8))>0;
+    g.save(); g.translate(sxm(d.x),sym(d.y)-TS*0.2); g.rotate(d.t*6);
+    g.fillStyle=parp?'#ffffff':'#d93636'; g.fillRect(-TS*0.12,-TS*0.22,TS*0.24,TS*0.44);
+    g.fillStyle=parp?'#ffd0d0':'#8a1f1f'; g.fillRect(-TS*0.12,-TS*0.05,TS*0.24,TS*0.1);
+    g.fillStyle='#ffcc33'; g.fillRect(-TS*0.02,-TS*0.32,TS*0.04,TS*0.1); g.restore();
+  }
   // Partículas y efectos
   for(const q of particulas){ g.globalAlpha=lim(q.t*2,0,1); g.fillStyle=q.col; const s=q.s*TS; g.fillRect(sxm(q.x)-s/2,sym(q.y)-s/2,s,s); }
   g.globalAlpha=1;
@@ -1573,6 +1702,15 @@ function dibujar(dt){
   }
   luzG.putImageData(im,0,0);
   g.imageSmoothingEnabled=true; g.drawImage(luzC,x0*TS-ox,y0*TS-oy,cols*TS,filas*TS); g.imageSmoothingEnabled=false;
+  // Resplandor de color de cristales, hongos y polvomoh
+  if(luzE2.width!==cols||luzE2.height!==filas){ luzE2.width=cols; luzE2.height=filas; }
+  const ie=luzEG.createImageData(cols,filas), de=ie.data; let hayE=false;
+  for(let j=0;j<filas;j++) for(let i=0;i<cols;i++){
+    const k2=(y0+j)*ANCHO+(x0+i), e=LUZE[k2]; if(!e) continue;
+    const c=TINTES[LUZE_T[k2]]; if(!c) continue; hayE=true;
+    const q=(j*cols+i)*4; de[q]=c[0]; de[q+1]=c[1]; de[q+2]=c[2]; de[q+3]=e*0.5;
+  }
+  if(hayE){ luzEG.putImageData(ie,0,0); g.globalCompositeOperation='lighter'; g.imageSmoothingEnabled=true; g.drawImage(luzE2,x0*TS-ox,y0*TS-oy,cols*TS,filas*TS); g.imageSmoothingEnabled=false; g.globalCompositeOperation='source-over'; }
   // Resplandor cálido de antorchas
   g.globalCompositeOperation='lighter'; let nA=0;
   for(const k of ANT){ const ax=k%ANCHO, ay=(k/ANCHO)|0; if(ax<x0-9||ax>x1+9||ay<y0-9||ay>y1+9) continue; if(++nA>40) break;
@@ -1701,9 +1839,14 @@ function actualizarMano(){
 window.addEventListener('mousemove',e=>{ const c=$('cursorMano'); c.style.left=(e.clientX+8)+'px'; c.style.top=(e.clientY+8)+'px'; });
 
 // ---- Recetas ----
+let hayMesa=false, mesaAvisada=false;
 function pintarRecetas(){
   const L=$('listaRecetas'); L.innerHTML='';
+  hayMesa=mesaCerca();
+  $('tituloRecetas').textContent=hayMesa?'Mesa de creación':'Creación básica';
+  $('notaRecetas').textContent=hayMesa?'':'Sin mesa solo puedes crear madera y la mesa. Colócala y acércate (a menos de 6 bloques) para crear todo lo demás.';
   for(const r of RECETAS){
+    if(!hayMesa&&!r.libre) continue;
     if(r.sec){ const h=document.createElement('div'); h.className='sec'; h.textContent=r.sec; L.appendChild(h); }
     const f=document.createElement('div'); f.className='receta';
     const im=document.createElement('img'); im.src=iconoURL(r.id); f.appendChild(im);
@@ -1772,6 +1915,10 @@ function actualizarHud(dt){
     else a.classList.add('oculto');
   } else a.classList.add('oculto');
   if(cofreAbierto&&Math.hypot(cofreAbierto.x+0.5-yo.x,cofreAbierto.y-yo.y)>8) cerrarPaneles();
+  const m=mesaCerca();
+  if(m!==hayMesa&&uiAbierta==='recetas') pintarRecetas();
+  if(m&&!mesaAvisada&&!uiAbierta) aviso('Mesa de creación cerca: pulsa R');
+  mesaAvisada=m;
   actualizarInfoJugadores();
 }
 /* ===================== MENÚ, ENTRADA AL MUNDO Y BUCLE PRINCIPAL ===================== */
@@ -1918,7 +2065,7 @@ async function entrarAlMundo(){
     for(let i=0;i<T.length;i++) if(T[i]===B.COFRE){ const k=(i%ANCHO)+','+((i/ANCHO)|0); if(!cofres.has(k)) cofres.set(k,new Array(NCOFRE).fill(null)); }
     msgCarga('Cargando tu mochila…');
     prepararJugador(); await cargarJugador();
-    criaturas.clear(); suelos.clear(); proyM=[]; flechasJ=[]; particulas=[]; efectos.length=0; pendientes.clear(); salidaBloques.length=0;
+    criaturas.clear(); suelos.clear(); proyM=[]; flechasJ=[]; particulas=[]; dinamitas.length=0; efectos.length=0; pendientes.clear(); salidaBloques.length=0;
     const s=yo.spawn||puntoInicio(); yo.x=s.x; yo.y=s.y; yo.enSuelo=false;
     msgCarga('Conectando con tu compañero…'); await conectarCanal();
     sel=0; mano=null; uiAbierta=null; cofreAbierto=null; minando=null; primeraCamara=true; acumHost=acumFauna=acumMobs=acumEstado=0;
@@ -1926,7 +2073,7 @@ async function entrarAlMundo(){
     for(const k in PANELES) $(PANELES[k]).classList.add('oculto');
     ajustarPantalla(); construirBarra(); refrescarInventario(); actualizarInfoJugadores();
     enJuego=true; ultT=performance.now(); requestAnimationFrame(bucle);
-    aviso('Pulsa R para ver las recetas · Esc para el menú');
+    aviso('Pulsa R para crear (hace falta una mesa de creación) · Esc para el menú');
   }catch(e){
     cargandoMundo=false; enJuego=false; desconectarCanal();
     mostrar('menu'); msgMenu(textoError(e));
@@ -1987,7 +2134,7 @@ function bucle(t){
   requestAnimationFrame(bucle);
 }
 function actualizar(dt){
-  actualizarCruz(); actualizarYo(dt); actualizarRemotos(dt); actualizarSuelos(dt); actualizarFlechas(dt);
+  actualizarCruz(); actualizarYo(dt); actualizarRemotos(dt); actualizarSuelos(dt); actualizarFlechas(dt); actualizarDinamitas(dt);
   if(esAutoridad) actualizarCriaturas(dt); else interpolarCriaturas(dt);
   actualizarParticulas(dt); actualizarBrotes(dt);
   acumEstado+=dt; if(acumEstado>=0.083){ acumEstado=0; enviarEstado(); }
