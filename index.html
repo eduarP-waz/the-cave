@@ -225,7 +225,7 @@ const ANCHO = 480, ALTO = 264, GRAV = 45, ALCANCE = 5.5, AMBIENTE = 215, RADIO_A
 
 const B = {AIRE:0,CESPED:1,TIERRA:2,PIEDRA:3,TRONCO:4,HOJAS:5,COBRE:6,HIERRO:7,ORO:8,DIAMANTE:9,BASE:10,ANTORCHA:11,PUERTA:12,PUERTA_A:13,CAMA:14,COFRE:15,MADERA:16,BROTE:17,ESCALERA:18,CRISTAL:19,VIDRIO:20,POLVOMOH:21,HONGO:22,MESA:23,LIMO:24};
 const I = {TIERRA:2,PIEDRA:3,MADERA:4,COBRE:6,HIERRO:7,ORO:8,DIAMANTE:9,ANTORCHA:11,PUERTA:12,CAMA:14,COFRE:15,
-           PICO:20,ESPADA:21,ARCO:22,FLECHA:23,LANA:24,CARNE:25,PICO_D:26,ESPADA_D:27,TRONCO:28,BROTE:29,ESCALERA:30,CRISTAL:31,POLVOMOH:32,VIDRIO:33,MESA:34,DINAMITA:35,BOLA_LIMO:36,BLOQUE_LIMO:37,ALA:38,BOTAS:52,BOTAS_LIMO:53,BOTAS_MURC:54};
+           PICO:20,ESPADA:21,ARCO:22,FLECHA:23,LANA:24,CARNE:25,PICO_D:26,ESPADA_D:27,TRONCO:28,BROTE:29,ESCALERA:30,CRISTAL:31,POLVOMOH:32,VIDRIO:33,MESA:34,DINAMITA:35,BOLA_LIMO:36,BLOQUE_LIMO:37,ALA:38,DINAMITA_LIMO:39,BOTAS:52,BOTAS_LIMO:53,BOTAS_MURC:54,BOTAS_VEL:55};
 
 const SOL = new Uint8Array(32);
 const DEFB = {};
@@ -276,6 +276,7 @@ const ITEMS = {
   [I.DINAMITA]:{n:'Dinamita', lanzable:true},
   [I.BOLA_LIMO]:{n:'Bola de limo'}, [I.ALA]:{n:'Ala de murciélago'},
   [I.BLOQUE_LIMO]:{n:'Bloque de limo', bloque:B.LIMO},
+  [I.DINAMITA_LIMO]:{n:'Dinamita de limo', lanzable:true, limo:true},
   [I.PICO]:{n:'Pico', unico:true, pot:4, dan:2},
   [I.ESPADA]:{n:'Espada', unico:true, dan:6},
   [I.ARCO]:{n:'Arco', unico:true},
@@ -328,7 +329,10 @@ ITEMS[I.BOTAS_LIMO]={n:'Botas de limo', unico:true, arm:{parte:'botas', def:0, c
 RECETAS.push({id:I.BOTAS_LIMO, n:1, mat:[[I.BOLA_LIMO,8]]});
 ITEMS[I.BOTAS_MURC]={n:'Botas de murciélago', unico:true, arm:{parte:'botas', def:0, caida:0, salto2:true, col:'#53407a', desc:'Botas de murciélago: salto doble en el aire'}};
 RECETAS.push({id:I.BOTAS_MURC, n:1, mat:[[I.ALA,5],[I.LANA,2]]});
+ITEMS[I.BOTAS_VEL]={n:'Botas de velocidad', unico:true, arm:{parte:'botas', def:0, caida:0, vel:1.4, col:'#ffd23f', desc:'Botas de velocidad: corres un 40% más rápido'}};
+RECETAS.push({id:I.BOTAS_VEL, n:1, mat:[[I.MADERA,2],[I.CRISTAL,5]]});
 RECETAS.push({id:I.BLOQUE_LIMO, n:1, mat:[[I.BOLA_LIMO,4]], sec:'Limo'});
+RECETAS.push({id:I.DINAMITA_LIMO, n:1, mat:[[I.DINAMITA,1],[I.BOLA_LIMO,1]]});
 
 // Criaturas (hostiles y fauna)
 const DEFC = {
@@ -766,8 +770,8 @@ MANEJADORES.mobs = p=>{ if(!esAutoridad&&p) recibirCriaturas(p); };
 MANEJADORES.golpe = p=>{ if(esAutoridad&&p) golpearCriatura(p.id,p.dan,p.kx); };
 MANEJADORES.dano = p=>{ if(p&&p.a===miId) recibirDanio(p.dan,p.kx,p.ky,!!p.f); };
 MANEJADORES.flecha = p=>{ if(p) flechasJ.push({x:p.x,y:p.y,vx:p.vx,vy:p.vy,t:0,propia:false}); };
-MANEJADORES.dinamita = p=>{ if(p) dinamitas.push({x:p.x,y:p.y,vx:p.vx,vy:p.vy,t:0,remoto:true}); };
-MANEJADORES.estallido = p=>{ if(p) ejecutarEstallido(p.x,p.y,p.r,esAutoridad); };
+MANEJADORES.dinamita = p=>{ if(p) dinamitas.push({x:p.x,y:p.y,vx:p.vx,vy:p.vy,t:0,remoto:true,limo:!!p.l}); };
+MANEJADORES.estallido = p=>{ if(!p) return; if(p.l) ejecutarEstallidoLimo(p.x,p.y,p.r); else ejecutarEstallido(p.x,p.y,p.r,esAutoridad); };
 MANEJADORES.levantar = p=>{ if(p&&p.a===miId&&yo.estado==='caido') levantarse(20); };
 MANEJADORES.chat = p=>{ if(p){ const r=remotos.get(p.i); const nom=r?r.nombre:'Jugador'; if(r){ r.chat=p.t; r.chatT=6; } añadirChat(nom,p.t); } };
 
@@ -779,6 +783,16 @@ const inv = new Array(NINV).fill(null);
 let sel = 0;
 const armad = {casco:0,pechera:0,pantalones:0,botas:0};
 // ¿Hay un bloque de limo justo debajo de los pies?
+// Rebote al aterrizar (vale también en ragdoll): bloque de limo = 1/3 de la altura cada vez; botas de limo = un solo rebote
+function calcularRebote(p,v){
+  const bt=armad.botas?ITEMS[armad.botas].arm:null;
+  if(p.reboteBot){ p.reboteBot=false; return 0; }
+  if(p.agach) return 0;
+  if(bajoLimo(p)&&v>=12.1) return v*0.577;
+  if(bt&&bt.rebote&&v>=17){ p.reboteBot=true; return v*0.577; }
+  return 0;
+}
+function aplicarRebote(p,reb){ p.vy=-reb; p.enSuelo=false; chispas(p.x,p.y,'#6fe0d0',8); }
 function bajoLimo(p){ const yy=Math.floor(p.y+0.05); return get(Math.floor(p.x-0.25),yy)===B.LIMO||get(Math.floor(p.x+0.25),yy)===B.LIMO; }
 function defensa(){ let d=0; for(const k of SLOTS_ARM){ const id=armad[k]; if(id&&ITEMS[id]&&ITEMS[id].arm) d+=ITEMS[id].arm.def; } return d; }
 function equiparDesdeSlot(i){
@@ -1013,10 +1027,10 @@ function criaturaObjetivo(it){
   }
   return mejor;
 }
-function lanzarDinamita(){
+function lanzarDinamita(limo){
   const x=yo.x, y=yo.y-1.3, vx=Math.cos(yo.aim)*14+yo.vx*0.4, vy=Math.sin(yo.aim)*14-2;
-  dinamitas.push({x,y,vx,vy,t:0,remoto:false});
-  emitir('dinamita',{x:r2(x),y:r2(y),vx:r2(vx),vy:r2(vy)});
+  dinamitas.push({x,y,vx,vy,t:0,remoto:false,limo:!!limo});
+  emitir('dinamita',{x:r2(x),y:r2(y),vx:r2(vx),vy:r2(vy),l:limo?1:0});
 }
 function actualizarDinamitas(dt){
   for(let i=dinamitas.length-1;i>=0;i--){
@@ -1025,7 +1039,10 @@ function actualizarDinamitas(dt){
     if(r.suelo) d.vx*=Math.max(0,1-8*dt);
     if(d.t>=2.2){
       dinamitas.splice(i,1);
-      if(!d.remoto){ emitir('estallido',{x:r2(d.x),y:r2(d.y-0.2),r:4}); ejecutarEstallido(d.x,d.y-0.2,4,true); }
+      if(!d.remoto){
+        if(d.limo){ emitir('estallido',{x:r2(d.x),y:r2(d.y-0.2),r:4,l:1}); ejecutarEstallidoLimo(d.x,d.y-0.2,4); }
+        else { emitir('estallido',{x:r2(d.x),y:r2(d.y-0.2),r:4}); ejecutarEstallido(d.x,d.y-0.2,4,true); }
+      }
     }
   }
 }
@@ -1069,7 +1086,7 @@ function accionPrincipal(dt){
   }
   if(it&&it.lanzable){
     minando=null;
-    if(p.cd<=0){ lanzarDinamita(); quitarDeSlot(sel,1); p.cd=0.7; p.swing=0.25; }
+    if(p.cd<=0){ lanzarDinamita(it.limo); quitarDeSlot(sel,1); p.cd=0.7; p.swing=0.25; }
     return;
   }
   if(id===I.ARCO){
@@ -1101,7 +1118,8 @@ function actualizarYo(dt){
     const quiere=!!(teclas.KeyS||teclas.ArrowDown);
     const enEsc=get(Math.floor(p.x),Math.floor(p.y-0.2))===B.ESCALERA||get(Math.floor(p.x),Math.floor(p.y-1.0))===B.ESCALERA;
     if(quiere&&!enEsc) p.agach=true; else if(p.agach&&!chocaCaja(p.x,p.y,0.6,1.8)) p.agach=false;
-    const vel=enEsc?3.5:(p.agach?2.8:7);
+    const btv=armad.botas?ITEMS[armad.botas].arm:null;
+    const vel=enEsc?3.5:(p.agach?2.8:7*(btv&&btv.vel?btv.vel:1));
     p.vx+=(dirIn*vel-p.vx)*Math.min(1,(p.enSuelo?14:6)*dt);
     if(enEsc){
       // Escalera: W o Espacio suben, S baja, y si no pulsas nada te quedas agarrado
@@ -1119,14 +1137,9 @@ function actualizarYo(dt){
     if(r.suelo){
       // Rebotes: el bloque de limo devuelve 1/3 de la altura cada vez; las botas de limo rebotan una sola vez
       const v=r.golpeV, bt=armad.botas?ITEMS[armad.botas].arm:null, sobreLimo=bajoLimo(p);
-      let reb=0;
-      if(p.reboteBot){ p.reboteBot=false; }
-      else if(!p.agach){
-        if(sobreLimo&&v>=12.1) reb=v*0.577;
-        else if(bt&&bt.rebote&&v>=17){ reb=v*0.577; p.reboteBot=true; }
-      }
+      const reb=calcularRebote(p,v);
       if(!sobreLimo&&v>22){ let dan=(v-20)*3.5; if(bt&&bt.caida) dan*=1-bt.caida/100; recibirDanio(dan,0,0,dan>=25); }
-      if(reb>0&&p.estado==='normal'){ p.vy=-reb; p.enSuelo=false; chispas(p.x,p.y,'#6fe0d0',8); }
+      if(reb>0&&(p.estado==='normal'||p.estado==='desplome')) aplicarRebote(p,reb);
       p.dobleDisp=true;
     }
     p.fase+=Math.abs(p.vx)*dt*1.7;
@@ -1138,6 +1151,7 @@ function actualizarYo(dt){
     p.vy=Math.min(55,p.vy+GRAV*dt);
     const r=mover(p,dt,0.9,0.7);
     p.enSuelo=r.suelo;
+    if(r.suelo&&p.estado==='desplome'){ const reb=calcularRebote(p,r.golpeV); if(reb>0) aplicarRebote(p,reb); }
     actualizarRag(p.rag,dt,p.estado,p.enSuelo);
     if(p.estado==='desplome'){ p.tEstado-=dt; if(p.tEstado<=0&&p.enSuelo) intentarLevantar(); }
     else {
@@ -1244,6 +1258,21 @@ function ejecutarEstallido(x,y,r,persistir){
   if(esAutoridad) for(const c of [...criaturas.values()]){
     const dd=Math.hypot(c.x-x,(c.y-0.5)-y);
     if(dd<r+1.5) golpearCriatura(c.id,Math.round(25*(1-dd/(r+1.5))),(c.x>=x?1:-1)*6);
+  }
+}
+
+// --- Dinamita de limo: no rompe bloques ni hace daño, pero lanza a quien esté cerca en ragdoll ---
+function ejecutarEstallidoLimo(x,y,r){
+  chispas(x,y,'#3fd0c0',26); chispas(x,y,'#c9fff7',14);
+  efectos.push({x,y,r,t:0.35,col:'63,208,192'});
+  const dx=yo.x-x, dy=(yo.y-0.9)-y, d=Math.hypot(dx,dy);
+  if(d<r+1.6&&yo.estado!=='caido'){
+    const f=Math.max(0.4,1-d/(r+1.6)), sgn=Math.abs(dx)<0.15?(yo.dir||1):(dx>=0?1:-1), v=42*f;
+    iniciarDesplome(3);
+    yo.vx=sgn*v*0.8*Math.max(0.7,Math.abs(dx)/Math.max(d,0.001)); yo.vy=-v*0.62; yo.enSuelo=false; yo.reboteBot=false;
+  }
+  if(esAutoridad) for(const c of criaturas.values()){
+    const dd=Math.hypot(c.x-x,(c.y-0.5)-y); if(dd<r+1.5){ const ff=1-dd/(r+1.5); c.vx+=(c.x>=x?1:-1)*20*ff; c.vy=-14*ff; }
   }
 }
 
@@ -1574,6 +1603,9 @@ function iconoMaterial(g,id,s){
     case I.POLVOMOH:
       g.fillStyle='#2fb8d6'; g.beginPath(); g.moveTo(s*.1,s*.85); g.quadraticCurveTo(s*.5,s*.1,s*.9,s*.85); g.closePath(); g.fill();
       g.fillStyle='#7df3ff'; for(const [x,y] of [[.4,.6],[.58,.7],[.5,.45],[.3,.78],[.7,.8]]){ g.fillRect(x*s,y*s,s*.07,s*.07); } break;
+    case I.DINAMITA_LIMO:
+      for(const [x,col] of [[.2,'#3fd0c0'],[.42,'#2fb8a8'],[.64,'#3fd0c0']]){ g.fillStyle=col; g.fillRect(x*s,.3*s,.16*s,.55*s); g.fillStyle='#2a9d90'; g.fillRect(x*s,.5*s,.16*s,.07*s); }
+      linea(.5,.3,.62,.12,'#d9c8a0',.04); g.fillStyle='#c9fff7'; g.beginPath(); g.arc(.62*s,.1*s,.05*s,0,6.283); g.fill(); break;
     case I.DINAMITA:
       for(const [x,col] of [[.2,'#d93636'],[.42,'#c42d2d'],[.64,'#d93636']]){ g.fillStyle=col; g.fillRect(x*s,.3*s,.16*s,.55*s); g.fillStyle='#8a1f1f'; g.fillRect(x*s,.5*s,.16*s,.07*s); }
       linea(.5,.3,.62,.12,'#d9c8a0',.04); g.fillStyle='#ffcc33'; g.beginPath(); g.arc(.62*s,.1*s,.05*s,0,6.283); g.fill(); break;
@@ -1768,15 +1800,15 @@ function dibujar(dt){
   for(const d of dinamitas){
     const parp=d.t>1&&Math.sin(d.t*(10+d.t*8))>0;
     g.save(); g.translate(sxm(d.x),sym(d.y)-TS*0.2); g.rotate(d.t*6);
-    g.fillStyle=parp?'#ffffff':'#d93636'; g.fillRect(-TS*0.12,-TS*0.22,TS*0.24,TS*0.44);
-    g.fillStyle=parp?'#ffd0d0':'#8a1f1f'; g.fillRect(-TS*0.12,-TS*0.05,TS*0.24,TS*0.1);
+    g.fillStyle=parp?'#ffffff':(d.limo?'#3fd0c0':'#d93636'); g.fillRect(-TS*0.12,-TS*0.22,TS*0.24,TS*0.44);
+    g.fillStyle=parp?'#ffd0d0':(d.limo?'#2a9d90':'#8a1f1f'); g.fillRect(-TS*0.12,-TS*0.05,TS*0.24,TS*0.1);
     g.fillStyle='#ffcc33'; g.fillRect(-TS*0.02,-TS*0.32,TS*0.04,TS*0.1); g.restore();
   }
   // Partículas y efectos
   for(const q of particulas){ g.globalAlpha=lim(q.t*2,0,1); g.fillStyle=q.col; const s=q.s*TS; g.fillRect(sxm(q.x)-s/2,sym(q.y)-s/2,s,s); }
   g.globalAlpha=1;
   for(let i=efectos.length-1;i>=0;i--){ const e=efectos[i]; e.t-=dt; if(e.t<=0){ efectos.splice(i,1); continue; }
-    const k=1-e.t/0.35; g.strokeStyle='rgba(255,200,90,'+(1-k)+')'; g.lineWidth=6*(1-k)+1; g.beginPath(); g.arc(sxm(e.x),sym(e.y),e.r*TS*(0.4+k*0.8),0,6.283); g.stroke(); }
+    const k=1-e.t/0.35; g.strokeStyle='rgba('+(e.col||'255,200,90')+','+(1-k)+')'; g.lineWidth=6*(1-k)+1; g.beginPath(); g.arc(sxm(e.x),sym(e.y),e.r*TS*(0.4+k*0.8),0,6.283); g.stroke(); }
 
   // Oscuridad
   const cols=x1-x0+1, filas=y1-y0+1;
