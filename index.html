@@ -223,9 +223,9 @@ const NHOT = 6, NINV = 16, NCOFRE = 20;   // barra rápida, total de huecos (6 +
 const SLOTS_ARM = ['casco','pechera','pantalones','botas'];
 const ANCHO = 480, ALTO = 264, GRAV = 45, ALCANCE = 5.5, AMBIENTE = 215, RADIO_ANT = 8;
 
-const B = {AIRE:0,CESPED:1,TIERRA:2,PIEDRA:3,TRONCO:4,HOJAS:5,COBRE:6,HIERRO:7,ORO:8,DIAMANTE:9,BASE:10,ANTORCHA:11,PUERTA:12,PUERTA_A:13,CAMA:14,COFRE:15,MADERA:16,BROTE:17,ESCALERA:18,CRISTAL:19,VIDRIO:20,POLVOMOH:21,HONGO:22,MESA:23};
+const B = {AIRE:0,CESPED:1,TIERRA:2,PIEDRA:3,TRONCO:4,HOJAS:5,COBRE:6,HIERRO:7,ORO:8,DIAMANTE:9,BASE:10,ANTORCHA:11,PUERTA:12,PUERTA_A:13,CAMA:14,COFRE:15,MADERA:16,BROTE:17,ESCALERA:18,CRISTAL:19,VIDRIO:20,POLVOMOH:21,HONGO:22,MESA:23,LIMO:24};
 const I = {TIERRA:2,PIEDRA:3,MADERA:4,COBRE:6,HIERRO:7,ORO:8,DIAMANTE:9,ANTORCHA:11,PUERTA:12,CAMA:14,COFRE:15,
-           PICO:20,ESPADA:21,ARCO:22,FLECHA:23,LANA:24,CARNE:25,PICO_D:26,ESPADA_D:27,TRONCO:28,BROTE:29,ESCALERA:30,CRISTAL:31,POLVOMOH:32,VIDRIO:33,MESA:34,DINAMITA:35,BOTAS:52};
+           PICO:20,ESPADA:21,ARCO:22,FLECHA:23,LANA:24,CARNE:25,PICO_D:26,ESPADA_D:27,TRONCO:28,BROTE:29,ESCALERA:30,CRISTAL:31,POLVOMOH:32,VIDRIO:33,MESA:34,DINAMITA:35,BOLA_LIMO:36,BLOQUE_LIMO:37,ALA:38,BOTAS:52,BOTAS_LIMO:53,BOTAS_MURC:54};
 
 const SOL = new Uint8Array(32);
 const DEFB = {};
@@ -253,6 +253,7 @@ defB(B.VIDRIO,  'Vidrio', 0.6, true, I.VIDRIO);
 defB(B.POLVOMOH,'Polvomoh', 4, true, I.POLVOMOH, 2, 2);
 defB(B.HONGO,   'Hongo luminoso', 0.1, false, 0);
 defB(B.MESA,    'Mesa de creación', 1.5, false, I.MESA);
+defB(B.LIMO,    'Bloque de limo', 0.5, true, I.BLOQUE_LIMO);
 
 // Bloques que emiten luz de color: r = radio, v = intensidad, t = tono (1 violeta, 2 azul, 3 turquesa)
 const EMISOR = {[B.CRISTAL]:{r:4,v:140,t:1}, [B.HONGO]:{r:5,v:170,t:2}, [B.POLVOMOH]:{r:3,v:120,t:3}};
@@ -273,6 +274,8 @@ const ITEMS = {
   [I.VIDRIO]:{n:'Vidrio', bloque:B.VIDRIO},
   [I.MESA]:{n:'Mesa de creación', bloque:B.MESA},
   [I.DINAMITA]:{n:'Dinamita', lanzable:true},
+  [I.BOLA_LIMO]:{n:'Bola de limo'}, [I.ALA]:{n:'Ala de murciélago'},
+  [I.BLOQUE_LIMO]:{n:'Bloque de limo', bloque:B.LIMO},
   [I.PICO]:{n:'Pico', unico:true, pot:4, dan:2},
   [I.ESPADA]:{n:'Espada', unico:true, dan:6},
   [I.ARCO]:{n:'Arco', unico:true},
@@ -318,9 +321,14 @@ MATS_ARM.forEach((m,mi)=>PARTES_ARM.forEach((pa,pi)=>{
   RECETAS.push(r);
 }));
 
-// Botas de lana: reducen un 70% el daño de caída
-ITEMS[I.BOTAS]={n:'Botas de lana', unico:true, arm:{parte:'botas', def:0, caida:70, col:'#f2f2f2'}};
-RECETAS.push({id:I.BOTAS, n:1, mat:[[I.LANA,8]]});
+// Botas: solo hay un hueco de botas, así que cada par es una habilidad distinta
+ITEMS[I.BOTAS]={n:'Botas de lana', unico:true, arm:{parte:'botas', def:0, caida:70, col:'#f2f2f2', desc:'Botas de lana: 70% menos daño de caída'}};
+RECETAS.push({id:I.BOTAS, n:1, mat:[[I.LANA,8]], sec:'Botas'});
+ITEMS[I.BOTAS_LIMO]={n:'Botas de limo', unico:true, arm:{parte:'botas', def:0, caida:50, rebote:true, col:'#3fd0c0', desc:'Botas de limo: rebotas una vez al caer y 50% menos daño de caída'}};
+RECETAS.push({id:I.BOTAS_LIMO, n:1, mat:[[I.BOLA_LIMO,8]]});
+ITEMS[I.BOTAS_MURC]={n:'Botas de murciélago', unico:true, arm:{parte:'botas', def:0, caida:0, salto2:true, col:'#53407a', desc:'Botas de murciélago: salto doble en el aire'}};
+RECETAS.push({id:I.BOTAS_MURC, n:1, mat:[[I.ALA,5],[I.LANA,2]]});
+RECETAS.push({id:I.BLOQUE_LIMO, n:1, mat:[[I.BOLA_LIMO,4]], sec:'Limo'});
 
 // Criaturas (hostiles y fauna)
 const DEFC = {
@@ -329,9 +337,11 @@ const DEFC = {
   bicho:  {n:'Bicho verde', w:.9, h:.8, hp:10, hostil:true, vel:3.4},
   vaca:   {n:'Vaca alienígena', w:1.4, h:1.0, hp:16, vel:1.0},
   oveja:  {n:'Oveja alienígena', w:1.1, h:.9, hp:12, vel:1.1},
-  cerdo:  {n:'Cerdo alienígena', w:1.0, h:.7, hp:12, vel:1.3}
+  cerdo:  {n:'Cerdo alienígena', w:1.0, h:.7, hp:12, vel:1.3},
+  limo:   {n:'Limo', w:.9, h:.8, hp:14, hostil:true, vel:2.6},
+  murcielago:{n:'Murciélago', w:.9, h:.7, hp:6, hostil:true, vel:4.5, vuela:true}
 };
-const CODIGO_TIPO = ['errante','arquero','bicho','vaca','oveja','cerdo'];
+const CODIGO_TIPO = ['errante','arquero','bicho','vaca','oveja','cerdo','limo','murcielago'];
 
 // ---- Aleatoriedad con semilla (idéntica en todos los equipos) ----
 function mulberry32(a){ return function(){ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
@@ -768,6 +778,8 @@ const yo = {ap:cargarApariencia(), x:0,y:0,vx:0,vy:0,dir:1,aim:0,fase:0,hp:100,e
 const inv = new Array(NINV).fill(null);
 let sel = 0;
 const armad = {casco:0,pechera:0,pantalones:0,botas:0};
+// ¿Hay un bloque de limo justo debajo de los pies?
+function bajoLimo(p){ const yy=Math.floor(p.y+0.05); return get(Math.floor(p.x-0.25),yy)===B.LIMO||get(Math.floor(p.x+0.25),yy)===B.LIMO; }
 function defensa(){ let d=0; for(const k of SLOTS_ARM){ const id=armad[k]; if(id&&ITEMS[id]&&ITEMS[id].arm) d+=ITEMS[id].arm.def; } return d; }
 function equiparDesdeSlot(i){
   const s=inv[i]; if(!s) return; const it=ITEMS[s.id]; if(!it||!it.arm) return;
@@ -1096,11 +1108,27 @@ function actualizarYo(dt){
       p.vy=(teclas.KeyW||teclas.ArrowUp||teclas.Space)?-5.5:(quiere?5.5:0);
     } else {
       if((teclas.KeyW||teclas.Space||teclas.ArrowUp||p.saltoPend>0)&&p.enSuelo&&!p.agach){ p.vy=-15; p.enSuelo=false; p.saltoPend=0; }
+      else if(!p.enSuelo&&p.saltoPend>0&&p.dobleDisp!==false&&!p.agach){   // botas de murciélago: salto doble
+        const bt=armad.botas?ITEMS[armad.botas].arm:null;
+        if(bt&&bt.salto2){ p.vy=-14; p.dobleDisp=false; p.saltoPend=0; chispas(p.x,p.y-0.1,'#cfd8ff',10); }
+      }
       p.vy=Math.min(55,p.vy+GRAV*dt);
     }
     const r=mover(p,dt,0.6,p.agach?1.2:1.8);
     p.enSuelo=r.suelo;
-    if(r.suelo&&r.golpeV>22){ let dan=(r.golpeV-20)*3.5; if(armad.botas) dan*=0.3; recibirDanio(dan,0,0,dan>=25); }
+    if(r.suelo){
+      // Rebotes: el bloque de limo devuelve 1/3 de la altura cada vez; las botas de limo rebotan una sola vez
+      const v=r.golpeV, bt=armad.botas?ITEMS[armad.botas].arm:null, sobreLimo=bajoLimo(p);
+      let reb=0;
+      if(p.reboteBot){ p.reboteBot=false; }
+      else if(!p.agach){
+        if(sobreLimo&&v>=12.1) reb=v*0.577;
+        else if(bt&&bt.rebote&&v>=17){ reb=v*0.577; p.reboteBot=true; }
+      }
+      if(!sobreLimo&&v>22){ let dan=(v-20)*3.5; if(bt&&bt.caida) dan*=1-bt.caida/100; recibirDanio(dan,0,0,dan>=25); }
+      if(reb>0&&p.estado==='normal'){ p.vy=-reb; p.enSuelo=false; chispas(p.x,p.y,'#6fe0d0',8); }
+      p.dobleDisp=true;
+    }
     p.fase+=Math.abs(p.vx)*dt*1.7;
     if(apretado&&!uiAbierta) accionPrincipal(dt); else minando=null;
     actualizarAyuda(dt);
@@ -1153,7 +1181,7 @@ const efectos = [];
 function crearCriatura(t,x,y,id){
   const d=DEFC[t];
   const c={id:id||(miId.slice(0,4)+(++seqC)),t,x,y,tx:x,ty:y,vx:0,vy:0,dir:Math.random()<.5?-1:1,hp:d.hp,cd:1+Math.random(),
-           fuse:0,fase:0,tObj:Math.random()*3,mov:0,flash:0,aim:0,enSuelo:false};
+           fuse:0,fase:0,tObj:Math.random()*3,mov:0,flash:0,aim:0,enSuelo:false,cd2:0,tw:Math.random()*6,hopDir:0,vyd:0};
   criaturas.set(c.id,c); return c;
 }
 function listaJugadores(){
@@ -1195,6 +1223,8 @@ function soltarBotin(c){
     case 'vaca': lista.push([I.CARNE,1+Math.floor(az()*3)]); break;
     case 'oveja': lista.push([I.LANA,1+Math.floor(az()*2)]); if(az()<0.5) lista.push([I.CARNE,1]); break;
     case 'cerdo': lista.push([I.CARNE,1+Math.floor(az()*2)]); break;
+    case 'limo': lista.push([I.BOLA_LIMO,2+Math.floor(az()*3)]); break;
+    case 'murcielago': lista.push([I.ALA,1+Math.floor(az()*2)]); break;
   }
   for(const [id,n] of lista) soltarItem(id,n,c.x,c.y-0.6,(az()-0.5)*5,-3-az()*2);
 }
@@ -1241,8 +1271,9 @@ function actualizarCriaturas(dt){
   const jugs=listaJugadores();
   for(const c of [...criaturas.values()]){
     const d=DEFC[c.t]; if(!d){ criaturas.delete(c.id); continue; }
+    if(d.vuela){ actualizarVolador(c,d,dt,jugs); continue; }
     c.flash=Math.max(0,c.flash-dt); c.cd-=dt;
-    let des=0;
+    let des=0; c.hopDir=0;
     if(d.hostil){
       const lx=Math.floor(c.x), ly=Math.floor(c.y-0.5);
       const luz=(lx>=0&&lx<ANCHO&&ly>=0&&ly<ALTO)?LUZT[ly*ANCHO+lx]:0;
@@ -1250,10 +1281,10 @@ function actualizarCriaturas(dt){
       let luzMano=0, jT=null;
       for(const j of jugs){ if(!j.antorcha) continue; const dd=Math.hypot(j.x-c.x,(j.y-1)-(c.y-0.5)), v=255*Math.pow(Math.max(0,1-dd/RADIO_ANT),1.25); if(v>luzMano){ luzMano=v; jT=j; } }
       if(luzMano>90&&luzMano>=luz){ // huye de quien lleva una antorcha en la mano
-        des=(c.x>=jT.x?1:-1)*d.vel*1.2; c.fuse=0;
+        des=(c.x>=jT.x?1:-1)*d.vel*1.2; c.fuse=0; c.hopDir=des>0?1:-1;
       } else if(luz>90){ // huye de las antorchas
         const iz=LUZT[ly*ANCHO+Math.max(0,lx-1)], de=LUZT[ly*ANCHO+Math.min(ANCHO-1,lx+1)];
-        des=(iz<de?-1:1)*d.vel*1.2; c.fuse=0;
+        des=(iz<de?-1:1)*d.vel*1.2; c.fuse=0; c.hopDir=des>0?1:-1;
       } else if(o){
         const dx=o.x-c.x, dy=(o.y-1)-c.y, dist=Math.hypot(dx,dy), s=dx>=0?1:-1;
         c.dir=s; c.aim=Math.atan2(dy,dx);
@@ -1267,6 +1298,8 @@ function actualizarCriaturas(dt){
             c.cd=2.2; const ang=Math.atan2((o.y-1.1)-(c.y-1.3)-dist*0.06,dx);
             proyM.push({x:c.x,y:c.y-1.3,vx:Math.cos(ang)*17,vy:Math.sin(ang)*17,t:0,dan:9});
           }
+        } else if(c.t==='limo'){
+          c.hopDir=s;
         } else if(c.t==='bicho'){
           des=s*d.vel*(dist<6?1:0.85);
           if(dist<1.9) c.fuse+=dt; else c.fuse=Math.max(0,c.fuse-dt*2);
@@ -1279,7 +1312,7 @@ function actualizarCriaturas(dt){
         }
       } else { // merodear
         c.tObj-=dt; if(c.tObj<=0){ c.mov=[-1,0,0,1][Math.floor(Math.random()*4)]; c.tObj=2+Math.random()*3; }
-        des=c.mov*d.vel*0.5; if(c.mov) c.dir=c.mov;
+        des=c.mov*d.vel*0.5; if(c.mov) c.dir=c.mov; c.hopDir=c.mov;
       }
       // quemadura de la luz del sol no existe; los hostiles se desvanecen lejos de todos
       if(!jugs.some(j=>Math.hypot(j.x-c.x,j.y-c.y)<75)){ criaturas.delete(c.id); continue; }
@@ -1294,12 +1327,19 @@ function actualizarCriaturas(dt){
         if(!hay){ c.mov=-c.mov; des=0; c.tObj=1.5; }
       }
     }
+    if(c.t==='limo'){ // se mueve a saltos y hace daño por contacto
+      c.cd2-=dt;
+      if(c.enSuelo){ des=0; if(c.cd<=0&&c.hopDir){ c.vy=-11; c.vx=c.hopDir*d.vel*1.5; c.dir=c.hopDir; c.cd=0.8+Math.random()*0.5; c.enSuelo=false; } }
+      else des=c.vx;
+      const ob=objetivoCercano(c,1.0);
+      if(ob&&c.cd2<=0){ c.cd2=1.1; danar(ob,8,(ob.x>=c.x?1:-1)*5,-4,false); }
+    }
     c.vx+=(des-c.vx)*Math.min(1,6*dt);
     c.vy=Math.min(40,c.vy+GRAV*dt);
     const r=mover(c,dt,d.w,d.h);
     c.enSuelo=r.suelo;
     if(r.pared&&c.enSuelo&&des!==0) c.vy=d.hostil?-14:-11;
-    c.fase+=Math.abs(c.vx)*dt*1.7;
+    c.fase+=Math.abs(c.vx)*dt*1.7; c.vyd=c.vy;
     if(c.y>ALTO+3) criaturas.delete(c.id);
   }
   actualizarProyM(dt);
@@ -1317,8 +1357,9 @@ function actualizarCriaturas(dt){
         let y0=Math.floor(j.y)-10;
         for(let y=Math.max(4,y0);y<Math.min(ALTO-5,y0+24);y++){
           if(get(x,y)===B.AIRE&&get(x,y-1)===B.AIRE&&get(x,y-2)===B.AIRE&&SOL[get(x,y+1)]&&nivelLuz(x,y-1,true)<50){
-            const q=Math.random(), tipo=q<0.5?'errante':(q<0.78?'arquero':'bicho');
-            crearCriatura(tipo,x+0.5,y+1); intento=99; break;
+            const q=Math.random(); let tipo=q<0.34?'errante':(q<0.56?'arquero':(q<0.7?'bicho':(q<0.85?'limo':'murcielago')));
+            if(y<=SUELO[x]+8&&(tipo==='limo'||tipo==='murcielago')) tipo='errante';   // limos y murciélagos viven bajo tierra
+            const nueva=crearCriatura(tipo,x+0.5,y+1); if(DEFC[tipo].vuela) nueva.y=y-0.5; intento=99; break;
           }
         }
       }
@@ -1343,6 +1384,32 @@ function actualizarCriaturas(dt){
   acumMobs+=dt;
   if(acumMobs>=0.1){ acumMobs=0; enviarCriaturas(); }
 }
+// Murciélago: vuela en zigzag, muerde y se retira un momento (poca vida para que sea fácil matarlo)
+function actualizarVolador(c,d,dt,jugs){
+  c.flash=Math.max(0,c.flash-dt); c.cd-=dt; c.cd2-=dt; c.tw+=dt;
+  if(!jugs.some(j=>Math.hypot(j.x-c.x,j.y-c.y)<75)){ criaturas.delete(c.id); return; }
+  const lx=Math.floor(c.x), ly=Math.floor(c.y-0.4);
+  const luz=(lx>=0&&lx<ANCHO&&ly>=0&&ly<ALTO)?LUZT[ly*ANCHO+lx]:0;
+  let luzMano=0, jT=null;
+  for(const j of jugs){ if(!j.antorcha) continue; const dd=Math.hypot(j.x-c.x,(j.y-1)-(c.y-0.4)), v=255*Math.pow(Math.max(0,1-dd/RADIO_ANT),1.25); if(v>luzMano){ luzMano=v; jT=j; } }
+  const o=objetivoCercano(c,22);
+  let tvx=0, tvy=0;
+  if(luzMano>90&&luzMano>=luz){ tvx=(c.x>=jT.x?1:-1)*d.vel*1.2; tvy=-2; }
+  else if(luz>90){ const iz=LUZT[ly*ANCHO+Math.max(0,lx-1)], de=LUZT[ly*ANCHO+Math.min(ANCHO-1,lx+1)]; tvx=(iz<de?-1:1)*d.vel*1.2; tvy=-2; }
+  else if(o){
+    const dx=o.x-c.x, dy=(o.y-1.2)-c.y, dist=Math.max(0.01,Math.hypot(dx,dy)), s=dx>=0?1:-1;
+    if(c.cd2>0){ tvx=-s*d.vel*0.9; tvy=-2+Math.sin(c.tw*5)*2; }
+    else {
+      tvx=dx/dist*d.vel*(dist<8?1:0.8); tvy=dy/dist*d.vel+Math.sin(c.tw*6)*3;
+      if(dist<1.1&&c.cd<=0){ danar(o,5,s*4,-3,false); c.cd=1.4; c.cd2=1.0; }
+    }
+  } else { tvx=Math.sin(c.tw*0.8+c.x)*2.5; tvy=Math.sin(c.tw*1.7)*1.5; }
+  c.vx+=(tvx-c.vx)*Math.min(1,4*dt); c.vy+=(tvy-c.vy)*Math.min(1,4*dt);
+  mover(c,dt,d.w,d.h); c.enSuelo=false;
+  if(Math.abs(c.vx)>0.5) c.dir=c.vx>0?1:-1;
+  c.vyd=c.vy;
+  if(c.y>ALTO+3) criaturas.delete(c.id);
+}
 function enviarCriaturas(){
   if(!canalListo) return;
   const l=[]; for(const c of criaturas.values()) l.push([c.id,CODIGO_TIPO.indexOf(c.t),r2(c.x),r2(c.y),r2(c.vx),c.dir,Math.round(c.hp),r2(c.fuse),r2(c.aim)]);
@@ -1364,7 +1431,7 @@ function recibirCriaturas(p){
 function interpolarCriaturas(dt){
   const k=Math.min(1,12*dt);
   for(const c of criaturas.values()){
-    c.x+=(c.tx-c.x)*k; c.y+=(c.ty-c.y)*k; c.fase+=Math.abs(c.vx)*dt*1.7; c.flash=Math.max(0,c.flash-dt);
+    const yp=c.y; c.x+=(c.tx-c.x)*k; c.y+=(c.ty-c.y)*k; c.vyd=(c.y-yp)/Math.max(dt,0.001); c.fase+=Math.abs(c.vx)*dt*1.7; c.flash=Math.max(0,c.flash-dt);
   }
   actualizarProyM(dt);
 }
@@ -1400,7 +1467,7 @@ const ctx = lienzo.getContext('2d');
 const COLB = {[B.CESPED]:'#4aa35a',[B.TIERRA]:'#7a5233',[B.PIEDRA]:'#80858d',[B.TRONCO]:'#8a5a2b',[B.HOJAS]:'#2f8f46',[B.COBRE]:'#d9783b',
   [B.HIERRO]:'#d8c7b8',[B.ORO]:'#ffd23f',[B.DIAMANTE]:'#5fe8ff',[B.BASE]:'#2a2d36',[B.ANTORCHA]:'#ffb347',[B.PUERTA]:'#9b6a38',
   [B.PUERTA_A]:'#9b6a38',[B.CAMA]:'#c0392b',[B.COFRE]:'#a06a2a',[B.MADERA]:'#b98a4a',[B.BROTE]:'#4fc15f',[B.ESCALERA]:'#a9773f',
-  [B.CRISTAL]:'#c77dff',[B.VIDRIO]:'#cdeaff',[B.POLVOMOH]:'#4fe3ff',[B.HONGO]:'#3aa6ff',[B.MESA]:'#b98a4a'};
+  [B.CRISTAL]:'#c77dff',[B.VIDRIO]:'#cdeaff',[B.POLVOMOH]:'#4fe3ff',[B.HONGO]:'#3aa6ff',[B.MESA]:'#b98a4a',[B.LIMO]:'#3fd0c0'};
 
 function variar(hex,f){
   const n=parseInt(hex.slice(1),16); let r=(n>>16)&255, g=(n>>8)&255, b=n&255;
@@ -1435,6 +1502,7 @@ function crearTextura(id,ts){
     case B.VIDRIO: px(0,0,'rgba(190,230,255,0.16)',8,8); px(0,0,'#e6f6ff',8,1); px(0,7,'#e6f6ff',8,1); px(0,0,'#e6f6ff',1,8); px(7,0,'#e6f6ff',1,8); px(2,2,'rgba(255,255,255,0.7)',1,2); px(3,1,'rgba(255,255,255,0.7)',1,1); px(5,5,'rgba(255,255,255,0.5)',1,2); break;
     case B.POLVOMOH: rell('#2c4a5c',33,0.1); for(let k=0;k<7;k++){ const i=Math.floor(hash2(k,1,34)*7), j=Math.floor(hash2(k,2,34)*7); px(i,j,k%2?'#6df0ff':'#bafcff',1,1); } break;
     case B.HONGO: px(3,5,'#dfefff',2,3); px(2,3,'#2f8cff',4,1); px(1,4,'#3aa6ff',6,1); px(1,5,'#2278e0',6,1); px(3,3,'#9be3ff',1,1); px(5,4,'#9be3ff',1,1); break;
+    case B.LIMO: rell('#33bfb0',41,0.06); px(0,0,'#9ff5ea',8,1); px(0,0,'#9ff5ea',1,8); px(7,0,'#2a9d90',1,8); px(0,7,'#2a9d90',8,1); px(2,2,'#c9fff7',2,1); px(2,3,'#c9fff7',1,1); px(4,4,'#2a9d90',3,2); break;
     case B.MESA: px(0,3,'#b98a4a',8,2); px(0,3,'#d9aa63',8,1); px(1,5,'#7c5a2c',1,3); px(6,5,'#7c5a2c',1,3); px(2,5,'#5a3b1c',4,1); px(3,2,'#cfd4da',2,1); px(2,1,'#e0c060',1,1); break;
     case 100: rell('#1b2028',12,0.07); break;
     case 101: rell('#241a36',14,0.07); break;
@@ -1492,6 +1560,13 @@ function iconoMaterial(g,id,s){
     case I.FLECHA:
       linea(.15,.85,.8,.2,'#c9a36a',.07); g.fillStyle='#cfd4da'; g.beginPath(); g.moveTo(.92*s,.08*s); g.lineTo(.62*s,.2*s); g.lineTo(.8*s,.38*s); g.closePath(); g.fill();
       linea(.15,.85,.08,.7,'#e8e8e8',.06); linea(.15,.85,.3,.92,'#e8e8e8',.06); break;
+    case I.BOLA_LIMO:
+      g.fillStyle='#2aa89a'; g.beginPath(); g.arc(s*.5,s*.55,s*.34,0,6.283); g.fill();
+      g.fillStyle='#3fd0c0'; g.beginPath(); g.arc(s*.5,s*.5,s*.3,0,6.283); g.fill();
+      g.fillStyle='#c9fff7'; g.beginPath(); g.arc(s*.4,s*.4,s*.08,0,6.283); g.fill(); break;
+    case I.ALA:
+      g.fillStyle='#53407a'; g.beginPath(); g.moveTo(s*.1,s*.7); g.lineTo(s*.2,s*.25); g.lineTo(s*.4,s*.45); g.lineTo(s*.55,s*.15); g.lineTo(s*.7,s*.45); g.lineTo(s*.9,s*.3); g.lineTo(s*.85,s*.75); g.closePath(); g.fill();
+      g.strokeStyle='#2e2442'; g.lineWidth=Math.max(1,s*.05); g.beginPath(); g.moveTo(s*.2,s*.7); g.lineTo(s*.2,s*.25); g.moveTo(s*.2,s*.7); g.lineTo(s*.55,s*.15); g.moveTo(s*.2,s*.7); g.lineTo(s*.9,s*.3); g.stroke(); break;
     case I.CRISTAL:
       g.fillStyle='#a45cf0'; g.beginPath(); g.moveTo(s*.5,s*.06); g.lineTo(s*.8,s*.4); g.lineTo(s*.66,s*.92); g.lineTo(s*.34,s*.92); g.lineTo(s*.2,s*.4); g.closePath(); g.fill();
       g.fillStyle='#e5beff'; g.beginPath(); g.moveTo(s*.5,s*.06); g.lineTo(s*.8,s*.4); g.lineTo(s*.5,s*.4); g.closePath(); g.fill();
@@ -1620,6 +1695,20 @@ function dibujarCriatura(g,c,sx,sy,esc,t){
     rectR(g,0.4,-0.62,0.3,0.34,'#fda4af'); rectR(g,0.62,-0.5,0.14,0.16,'#fb7185'); rectR(g,0.54,-0.56,0.07,0.07,'#111');
     rectR(g,0.42,-0.7,0.1,0.1,'#a3e635');
     g.strokeStyle='#fb7185'; g.lineWidth=0.05; g.beginPath(); g.arc(-0.55,-0.45,0.07,0,5); g.stroke();
+  } else if(tipo==='limo'){
+    const sq=lim(1-(c.vyd||0)*0.02,0.78,1.3);
+    g.scale(1/Math.sqrt(sq),sq);
+    g.globalAlpha=0.9; g.fillStyle='#2aa89a'; g.beginPath(); g.ellipse(0,-0.38,0.5,0.38,0,0,6.283); g.fill();
+    g.fillStyle='#3fd0c0'; g.beginPath(); g.ellipse(0,-0.44,0.46,0.34,0,0,6.283); g.fill();
+    g.fillStyle='#c9fff7'; g.beginPath(); g.ellipse(-0.2,-0.56,0.1,0.06,-0.5,0,6.283); g.fill(); g.globalAlpha=1;
+    rectR(g,0.06,-0.5,0.1,0.12,'#10303a'); rectR(g,0.26,-0.5,0.1,0.12,'#10303a');
+  } else if(tipo==='murcielago'){
+    const ap=Math.sin(t*18+c.x*3);
+    g.fillStyle='#53407a';
+    for(const s of [-1,1]){ g.beginPath(); g.moveTo(s*0.1,-0.42); g.lineTo(s*0.62,-0.42-ap*0.28-0.1); g.lineTo(s*0.5,-0.3-ap*0.1); g.lineTo(s*0.34,-0.2); g.lineTo(s*0.1,-0.24); g.closePath(); g.fill(); }
+    g.fillStyle='#2e2442'; g.beginPath(); g.ellipse(0,-0.33,0.17,0.2,0,0,6.283); g.fill();
+    g.beginPath(); g.moveTo(-0.14,-0.48); g.lineTo(-0.1,-0.62); g.lineTo(-0.03,-0.5); g.moveTo(0.14,-0.48); g.lineTo(0.1,-0.62); g.lineTo(0.03,-0.5); g.fill();
+    rectR(g,-0.1,-0.4,0.06,0.06,'#ff4b4b'); rectR(g,0.04,-0.4,0.06,0.06,'#ff4b4b');
   }
   g.restore();
 }
@@ -1813,7 +1902,7 @@ function pintarMochila(){
     d.addEventListener('mousedown',e=>{ e.preventDefault(); clicArmadura(k); });
     R.appendChild(d);
   }
-  $('textoDefensa').textContent='Defensa total: '+defensa()+'% menos daño'+(armad.botas?' · Botas: 70% menos daño de caída':'');
+  $('textoDefensa').textContent='Defensa total: '+defensa()+'% menos daño'+(armad.botas&&ITEMS[armad.botas].arm.desc?' · '+ITEMS[armad.botas].arm.desc:'');
 }
 function clicArmadura(parte){
   const act=armad[parte];
