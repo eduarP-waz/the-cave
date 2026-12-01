@@ -31,7 +31,8 @@ input[type=text],input[type=password]{font:inherit;color:#fff;background:#0f1822
 #salud{height:100%;width:100%;background:linear-gradient(#ff6a6a,#c23a3a)}
 #textoSalud{position:absolute;left:0;right:0;top:0;text-align:center;font-size:13px;line-height:16px;text-shadow:0 1px 2px #000}
 #infoJug{position:absolute;left:12px;top:40px;font-size:13px;color:#c9d6e2;text-shadow:0 1px 2px #000;line-height:1.5}
-#botonesHud{position:absolute;right:12px;top:10px;display:flex;gap:8px}
+#botonesHud{position:absolute;right:12px;top:10px;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;max-width:56vw}
+@media (max-width:520px){#barraSalud{width:140px}#botonesHud{max-width:60vw}#infoJug{top:70px;max-width:52vw;overflow:hidden;text-overflow:ellipsis}}
 #botonesHud button{padding:6px 12px;font-size:14px;background:#1b2a3acc}
 #barraRapida{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:flex;gap:6px}
 .slot{position:relative;width:54px;height:54px;background:#0d1620cc;border:3px solid #34506b;border-radius:8px;display:flex;align-items:center;justify-content:center;cursor:pointer}
@@ -68,6 +69,19 @@ input[type=text],input[type=password]{font:inherit;color:#fff;background:#0f1822
 canvas#vista{background:#0b1118;border:2px solid #2b4259;border-radius:10px;image-rendering:pixelated}
 #cargando{z-index:90}
 a{color:#8bd3ff}
+/* ===== Controles táctiles ===== */
+html,body{overscroll-behavior:none}
+canvas#lienzo{touch-action:none}
+.btTactil{position:fixed;z-index:15;display:none;align-items:center;justify-content:center;border-radius:50%;background:#243447b0;border:2px solid #3b5573;color:#e8eef5;font-weight:700;font-size:14px;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none;pointer-events:auto}
+.btTactil:active{background:#2f4660d0}
+#btSaltar{right:16px;bottom:112px;width:76px;height:76px;font-size:15px}
+#btInteract{right:106px;bottom:96px;width:64px;height:64px}
+#btTirar{right:26px;bottom:204px;width:58px;height:58px;font-size:13px}
+@media (pointer:coarse){.btTactil{display:flex}}
+body.tactil .btTactil{display:flex}
+body.tactil-panel .btTactil{display:none}
+body.tactil #botonesHud button{padding:12px 16px;font-size:16px}
+body.tactil .panel button{padding:12px 20px}
 </style>
 </head>
 <body>
@@ -154,6 +168,9 @@ a{color:#8bd3ff}
   <div id="estadoRed"></div>
   <div id="ayuda" class="oculto"></div>
 </div>
+<div id="btSaltar" class="btTactil">Saltar</div>
+<div id="btInteract" class="btTactil">Usar (E)</div>
+<div id="btTirar" class="btTactil">Tirar</div>
 <div id="destello"></div>
 
 <div id="avisoCaido" class="oculto">
@@ -806,6 +823,13 @@ const criaturas = new Map();
 let proyM = [], flechasJ = [], particulas = [], dinamitas = [];
 const cam = {x:0,y:0}, raton = {sx:0,sy:0,izq:false,pend:0,modo:null}, cruz = {x:0,y:0};
 const teclas = {};
+/* ---- Controles táctiles: estado de los joysticks virtuales ----
+   El izquierdo mueve (ejex = dirección, arriba = saltar, abajo = agacharse)
+   y el derecho apunta la cruceta; si se desplaza más de un umbral equivale
+   a mantener pulsado el botón izquierdo del ratón (minar/colocar/atacar). */
+const tactil = { movId:null, movX:0, movY:0, movVX:0, movVY:0,
+                 miraId:null, miraX:0, miraY:0, miraVX:0, miraVY:0, miraT0:0, miraX0:0, miraY0:0,
+                 salto:false, pulso:0, ult:0 };
 let uiAbierta = null;            // 'mochila' | 'recetas' | 'cofre' | 'pausa'
 let escribiendo = false;
 let minando = null;
@@ -1005,6 +1029,15 @@ function actualizarAyuda(dt){
 
 // ---------- Cruceta y puntería ----------
 function actualizarCruz(){
+  // Mando táctil: el joystick derecho apunta la cruceta desde el personaje
+  if(tactil.pulso>0||(tactil.miraId!==null&&(tactil.miraVX||tactil.miraVY))){
+    const cx=yo.x, cy=yo.y-(yo.agach?0.8:1.3);
+    const mag=Math.min(1,Math.hypot(tactil.miraVX,tactil.miraVY)), ang=Math.atan2(tactil.miraVY,tactil.miraVX);
+    if(yo.estado==='normal'){ yo.aim=ang; if(Math.abs(tactil.miraVX)>0.12) yo.dir=tactil.miraVX>=0?1:-1; }
+    const alc=Math.max(0.8,mag*ALCANCE);
+    cruz.x=cx+Math.cos(ang)*alc; cruz.y=cy+Math.sin(ang)*alc;
+    return;
+  }
   const mx=cam.x+raton.sx/TS, my=cam.y+raton.sy/TS;
   const cx=yo.x, cy=yo.y-(yo.agach?0.8:1.3);
   let dx=mx-cx, dy=my-cy;
@@ -1111,11 +1144,15 @@ function actualizarYo(dt){
   const p=yo;
   p.sinDanio+=dt; p.cd=Math.max(0,p.cd-dt); p.swing=Math.max(0,p.swing-dt); if(p.chatT>0) p.chatT-=dt;
   if(p.saltoPend>0) p.saltoPend-=dt;
-  const apretado=raton.izq||raton.pend>0; if(raton.pend>0) raton.pend-=dt;
+  if(tactil.salto) p.saltoPend=Math.max(p.saltoPend,0.12);
+  tactil.pulso=Math.max(0,tactil.pulso-dt);
+  const apretado=raton.izq||raton.pend>0||tactil.pulso>0||(tactil.miraId!==null&&Math.hypot(tactil.miraVX,tactil.miraVY)>0.3);
+  if(raton.pend>0) raton.pend-=dt;
   if(p.estado==='normal'){
     if(p.hp<100&&p.sinDanio>6) p.hp=Math.min(100,p.hp+2.5*dt);
-    const dirIn=((teclas.KeyD||teclas.ArrowRight)?1:0)-((teclas.KeyA||teclas.ArrowLeft)?1:0);
-    const quiere=!!(teclas.KeyS||teclas.ArrowDown);
+    let dirIn=((teclas.KeyD||teclas.ArrowRight)?1:0)-((teclas.KeyA||teclas.ArrowLeft)?1:0);
+    if(tactil.movId!==null&&Math.abs(tactil.movVX)>0.2) dirIn=tactil.movVX>0?1:-1;
+    const quiere=!!(teclas.KeyS||teclas.ArrowDown||(tactil.movId!==null&&tactil.movVY>0.62));
     const enEsc=get(Math.floor(p.x),Math.floor(p.y-0.2))===B.ESCALERA||get(Math.floor(p.x),Math.floor(p.y-1.0))===B.ESCALERA;
     if(quiere&&!enEsc) p.agach=true; else if(p.agach&&!chocaCaja(p.x,p.y,0.6,1.8)) p.agach=false;
     const btv=armad.botas?ITEMS[armad.botas].arm:null;
@@ -1864,6 +1901,17 @@ function dibujar(dt){
     etiqueta(r.nombre+' · '+dist+' bloques',px-Math.cos(ang)*50,py-Math.sin(ang)*50+5,col);
   }
 
+  // Joysticks táctiles
+  if(tactil.movId!==null||tactil.miraId!==null){
+    const joy=(ox,oy,vx,vy,base)=>{
+      g.globalAlpha=0.35; g.fillStyle=base; g.beginPath(); g.arc(ox,oy,55,0,6.283); g.fill();
+      g.globalAlpha=0.65; g.fillStyle='#e8eef5'; g.beginPath(); g.arc(ox+vx*55,oy+vy*55,24,0,6.283); g.fill();
+      g.globalAlpha=1;
+    };
+    if(tactil.movId!==null) joy(tactil.movX,tactil.movY,tactil.movVX,tactil.movVY,'#3b5573');
+    if(tactil.miraId!==null) joy(tactil.miraX,tactil.miraY,tactil.miraVX,tactil.miraVY,'#7a4a2a');
+  }
+
   // Cruceta
   if(yo.estado==='normal'){
     const cx=sxm(cruz.x), cy=sym(cruz.y);
@@ -1908,13 +1956,13 @@ const PANELES = {mochila:'panelMochila',recetas:'panelRecetas',cofre:'panelCofre
 function cerrarPaneles(){
   if(mano){ const resto=agregarItem(mano.id,mano.n); if(resto>0) soltarItem(mano.id,resto,yo.x,yo.y-1,yo.dir*2,-3); mano=null; actualizarMano(); }
   for(const k in PANELES) $(PANELES[k]).classList.add('oculto');
-  uiAbierta=null; cofreAbierto=null;
+  uiAbierta=null; cofreAbierto=null; document.body.classList.remove('tactil-panel');
 }
 function abrirPanel(nombre){
   const abrir = uiAbierta!==nombre;
   cerrarPaneles();
   if(!abrir||yo.estado==='caido') return;
-  uiAbierta=nombre; $(PANELES[nombre]).classList.remove('oculto');
+  uiAbierta=nombre; document.body.classList.add('tactil-panel'); $(PANELES[nombre]).classList.remove('oculto');
   if(nombre==='mochila') pintarMochila();
   if(nombre==='recetas') pintarRecetas();
   if(nombre==='pausa'){ $('pausaCodigo').textContent=codigoMundo||'—'; $('pausaJug').textContent='Conectados: '+(presentes.length||1); }
@@ -2239,12 +2287,79 @@ window.addEventListener('keydown',e=>{
   else if(e.code==='Enter'){ e.preventDefault(); abrirChat(); }
 });
 window.addEventListener('keyup',e=>{ teclas[e.code]=false; if(e.code==='KeyE'){ ayudaObjetivo=null; yo.ayudaT=0; } });
-window.addEventListener('blur',()=>{ for(const k in teclas) teclas[k]=false; raton.izq=false; });
-lienzo.addEventListener('mousedown',e=>{ if(!enJuego) return; if(e.button===0){ raton.izq=true; raton.pend=0.12; raton.modo=null; } });
+window.addEventListener('blur',()=>{ for(const k in teclas) teclas[k]=false; raton.izq=false; tactil.movId=null; tactil.miraId=null; tactil.salto=false; });
+lienzo.addEventListener('mousedown',e=>{ if(!enJuego||Date.now()-tactil.ult<700) return; if(e.button===0){ raton.izq=true; raton.pend=0.12; raton.modo=null; } });
 window.addEventListener('mouseup',e=>{ if(e.button===0){ raton.izq=false; raton.modo=null; } });
 window.addEventListener('mousemove',e=>{ raton.sx=e.clientX; raton.sy=e.clientY; });
 lienzo.addEventListener('contextmenu',e=>{ e.preventDefault(); if(enJuego&&yo.estado==='normal'&&!uiAbierta) interactuar(); });
 window.addEventListener('wheel',e=>{ if(!enJuego||uiAbierta) return; sel=(sel+(e.deltaY>0?1:NHOT-1))%NHOT; refrescarInventario(); },{passive:true});
+
+/* ===================== CONTROLES TÁCTILES ===================== */
+window.addEventListener('touchstart',()=>{ document.body.classList.add('tactil'); },{once:true,passive:true});
+function tactilListo(){ return enJuego&&!uiAbierta&&!escribiendo; }
+function tactilSoltar(t){
+  if(t.identifier===tactil.movId){ tactil.movId=null; tactil.movVX=0; tactil.movVY=0; return true; }
+  if(t.identifier===tactil.miraId){
+    const dur=Date.now()-tactil.miraT0, mov=Math.hypot(t.clientX-tactil.miraX0,t.clientY-tactil.miraY0);
+    if(dur<260&&mov<14){
+      // Toque rápido (tap): un único pulso de acción apuntando donde se tocó
+      const psx=(yo.x-cam.x)*TS, psy=(yo.y-1.1-cam.y)*TS;
+      let dx=t.clientX-psx, dy=t.clientY-psy; const d=Math.hypot(dx,dy)||1;
+      const m=Math.min(1,d/(ALCANCE*TS));
+      tactil.miraVX=dx/d*m; tactil.miraVY=dy/d*m; tactil.pulso=0.16;
+    }
+    tactil.miraId=null; tactil.miraVX=0; tactil.miraVY=0; raton.modo=null;
+    return true;
+  }
+  return false;
+}
+lienzo.addEventListener('touchstart',e=>{
+  e.preventDefault(); tactil.ult=Date.now(); document.body.classList.add('tactil');
+  if(!tactilListo()) return;
+  for(const t of e.changedTouches){
+    if(t.clientX<window.innerWidth*0.42&&tactil.movId===null){
+      tactil.movId=t.identifier; tactil.movX=t.clientX; tactil.movY=t.clientY; tactil.movVX=0; tactil.movVY=0;
+    } else if(tactil.miraId===null){
+      tactil.miraId=t.identifier; tactil.miraX=t.clientX; tactil.miraY=t.clientY;
+      tactil.miraVX=0; tactil.miraVY=0;
+      tactil.miraT0=Date.now(); tactil.miraX0=t.clientX; tactil.miraY0=t.clientY;
+      raton.modo=null;
+    }
+  }
+},{passive:false});
+lienzo.addEventListener('touchmove',e=>{
+  e.preventDefault();
+  for(const t of e.changedTouches){
+    let dx,dy;
+    if(t.identifier===tactil.movId){
+      dx=t.clientX-tactil.movX; dy=t.clientY-tactil.movY;
+      const d=Math.hypot(dx,dy); if(d>55){ dx*=55/d; dy*=55/d; }
+      tactil.movVX=dx/55; tactil.movVY=dy/55;
+    } else if(t.identifier===tactil.miraId){
+      dx=t.clientX-tactil.miraX; dy=t.clientY-tactil.miraY;
+      const d=Math.hypot(dx,dy); if(d>55){ dx*=55/d; dy*=55/d; }
+      tactil.miraVX=dx/55; tactil.miraVY=dy/55;
+    }
+  }
+},{passive:false});
+lienzo.addEventListener('touchend',e=>{ e.preventDefault(); for(const t of e.changedTouches) tactilSoltar(t); },{passive:false});
+lienzo.addEventListener('touchcancel',e=>{ for(const t of e.changedTouches) tactilSoltar(t); },{passive:true});
+// Botones de acción en pantalla (saltar / usar-tipo-E / tirar objeto)
+function pulsarBoton(id,alPulsar,alSoltar){
+  const b=$(id); if(!b) return;
+  b.addEventListener('touchstart',e=>{ e.preventDefault(); e.stopPropagation(); alPulsar(); },{passive:false});
+  if(alSoltar){
+    b.addEventListener('touchend',e=>{ e.preventDefault(); alSoltar(); });
+    b.addEventListener('touchcancel',()=>alSoltar());
+  }
+  b.addEventListener('mousedown',e=>{
+    e.stopPropagation(); if(Date.now()-tactil.ult<700) return; alPulsar();
+    if(alSoltar){ const up=()=>{ alSoltar(); window.removeEventListener('mouseup',up); }; window.addEventListener('mouseup',up); }
+  });
+}
+pulsarBoton('btSaltar',()=>{ if(yo.estado==='normal'){ yo.saltoPend=0.15; tactil.salto=true; } },()=>{ tactil.salto=false; });
+pulsarBoton('btInteract',()=>{ teclas.KeyE=true; if(yo.estado==='normal'&&!uiAbierta) interactuar(); },()=>{ teclas.KeyE=false; ayudaObjetivo=null; yo.ayudaT=0; });
+pulsarBoton('btTirar',()=>{ if(yo.estado==='normal') tirarSlot(sel,false); });
 window.addEventListener('beforeunload',()=>{ if(enJuego){ invSucio=true; guardarJugador(); volcarCambios(); } });
 
 // ---- Bucle ----
